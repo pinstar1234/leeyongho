@@ -16,6 +16,7 @@ namespace InfraTown.UI
     {
         [Header("전체 UI 패널 제어")]
         [SerializeField] private GameObject overviewPanel; // 전체 UI 창 패널
+        [SerializeField] private BuildingUIManager buildingUI;
         [SerializeField] private Button closeButton;       // 닫기 버튼
         [SerializeField] private RectTransform windowRect; // ★ 슬라이드될 실제 팝업창(Window)의 RectTransform
         [SerializeField] private CanvasGroup dimCanvasGroup;// ★ 뒷배경 어두운 DimBackDrop의 CanvasGroup
@@ -182,6 +183,7 @@ namespace InfraTown.UI
         {
             if (overviewPanel == null || windowRect == null) return;
 
+            buildingUI?.HideBuildingDetailsImmediately();
             overviewPanel.SetActive(true);
             TimeManager.Instance?.RequestEventPause(this);
             RefreshAllData();

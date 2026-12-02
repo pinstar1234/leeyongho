@@ -15,6 +15,9 @@ namespace InfraTown.Grid
         [SerializeField] private int width = 60;
         [SerializeField] private int height = 40;
         [SerializeField] private float tileSize = 2.0f; // 1타일 = 2m x 2m
+        public int Width => width;
+        public int Height => height;
+        public float TileSize => tileSize;
 
         [Header("Raycast & Interaction")]
         [SerializeField] private LayerMask groundLayerMask;

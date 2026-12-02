@@ -105,6 +105,7 @@ namespace InfraTown.Power
 
         /// <summary>현재 정전된 전봇대 목록 (꺼진 순서 = 외곽부터, 연출용)</summary>
         public IReadOnlyList<UtilityPoleInstance> BlackedOutPoles => _blackedOutPoles;
+        public IReadOnlyList<UtilityPoleInstance> UtilityPoles => _allPoles;
 
         /// <summary>부족 비율 몇 %마다 전봇대 1개가 꺼지는지 (밸런스 조정·테스트용, 바꾸면 바로 다시 판정)</summary>
         public float ShortagePercentPerPole
@@ -372,11 +373,15 @@ namespace InfraTown.Power
         {
             if (building == null || building.Data == null) return false;
             if (building.TryGetComponent<UtilityPoleInstance>(out var self)) return self.IsPowered;
+            return IsAreaPowered(building.OriginGridPos, building.Data.GridSize);
+        }
 
+        public bool IsAreaPowered(Vector2Int origin, Vector2Int size)
+        {
             foreach (var pole in _allPoles)
             {
                 if (pole == null || !pole.IsPowered) continue;
-                if (IsInSupplyRange(pole, building)) return true;
+                if (IsInSupplyRange(pole, origin, size)) return true;
             }
             return false;
         }
@@ -386,9 +391,15 @@ namespace InfraTown.Power
         /// </summary>
         public static bool IsInSupplyRange(UtilityPoleInstance pole, BuildingInstance building)
         {
-            if (pole == null || building == null || building.Data == null) return false;
+            return building != null && building.Data != null &&
+                IsInSupplyRange(pole, building.OriginGridPos, building.Data.GridSize);
+        }
+
+        private static bool IsInSupplyRange(UtilityPoleInstance pole, Vector2Int origin, Vector2Int size)
+        {
+            if (pole == null) return false;
             Vector2Int pMin = pole.GridPos, pMax = pMin + pole.GridSize - Vector2Int.one;
-            Vector2Int bMin = building.OriginGridPos, bMax = bMin + building.Data.GridSize - Vector2Int.one;
+            Vector2Int bMin = origin, bMax = bMin + size - Vector2Int.one;
             int dx = Mathf.Max(0, Mathf.Max(bMin.x - pMax.x, pMin.x - bMax.x));
             int dy = Mathf.Max(0, Mathf.Max(bMin.y - pMax.y, pMin.y - bMax.y));
             return Mathf.Max(dx, dy) <= pole.SupplyRadius;

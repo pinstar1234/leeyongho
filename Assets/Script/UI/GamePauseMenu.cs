@@ -48,6 +48,7 @@ namespace InfraTown.UI
         private void Update()
         {
             if (_loading || !Input.GetKeyDown(KeyCode.Escape)) return;
+            if (buildingUI != null && buildingUI.TryCancelDemolition()) return;
             if (ConstructionHelpWindow.TryCloseOpenWindow()) return;
 
             if (!IsOpen) Open();
@@ -146,26 +147,69 @@ namespace InfraTown.UI
 
         internal static RectTransform CreateSettingsPanel(Transform parent, UnityEngine.Events.UnityAction back, out Button backButton)
         {
-            var panel = CreatePanel(parent, "게임 설정");
-            var sensitivity = CreateSlider(panel, "마우스 감도", 88, 0.25f, 2f, MouseSensitivity, value =>
+            var panel = CreatePanel(parent, "게임 설정", 610);
+            panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 560);
+            var sensitivity = CreateSlider(panel, "마우스 감도", 176, 0.25f, 2f, MouseSensitivity, value =>
             {
                 MouseSensitivity = value;
                 PlayerPrefs.SetFloat(SensitivityKey, value);
             });
-            var volume = CreateSlider(panel, "전체 음량", -10, 0f, 1f, AudioListener.volume, value =>
+            var volume = CreateSlider(panel, "전체 음량", 91, 0f, 1f, AudioListener.volume, value =>
             {
                 AudioListener.volume = value;
                 PlayerPrefs.SetFloat(VolumeKey, value);
             });
-            var resetButton = CreateButton(panel, "기본값", -77, () =>
+            var sizeNames = new[] { "기본", "크게", "아주 크게" };
+            var sizeCaption = CreateLabel(CreateRect(panel, "Text Size Caption", 400, 42, 0, 22), "", 26);
+            var contrastButton = CreateButton(panel, "높은 대비", -101,
+                () => UiAccessibility.SetOptions(UiAccessibility.TextSize, !UiAccessibility.HighContrast), 54);
+            var contrastLabel = contrastButton.GetComponentInChildren<TextMeshProUGUI>();
+            var sizeButtons = new Button[sizeNames.Length];
+            for (int i = 0; i < sizeButtons.Length; i++)
+            {
+                int choice = i;
+                var button = CreateButton(panel, sizeNames[i], -32, () =>
+                {
+                    UiAccessibility.SetOptions(choice, UiAccessibility.HighContrast);
+                    RefreshAccessibilityControls();
+                }, 52);
+                var rect = (RectTransform)button.transform;
+                rect.sizeDelta = new Vector2(138, 52);
+                rect.anchoredPosition = new Vector2((i - 1) * 153, -32);
+                sizeButtons[i] = button;
+            }
+            var resetButton = CreateButton(panel, "기본값", -173, () =>
             {
                 sensitivity.value = DefaultSensitivity;
                 volume.value = DefaultVolume;
-                PlayerPrefs.Save();
+                UiAccessibility.SetOptions(0, false);
+                RefreshAccessibilityControls();
             });
-            backButton = CreateButton(panel, "뒤로", -136, back);
-            LinkNavigation(sensitivity, volume, resetButton, backButton);
+            backButton = CreateButton(panel, "뒤로", -234, back, 54);
+            LinkNavigation(sensitivity, volume, sizeButtons[0], sizeButtons[1], sizeButtons[2],
+                contrastButton, resetButton, backButton);
+            for (int i = 0; i < sizeButtons.Length; i++)
+            {
+                var navigation = sizeButtons[i].navigation;
+                navigation.selectOnUp = volume;
+                navigation.selectOnDown = contrastButton;
+                navigation.selectOnLeft = sizeButtons[(i + 2) % sizeButtons.Length];
+                navigation.selectOnRight = sizeButtons[(i + 1) % sizeButtons.Length];
+                sizeButtons[i].navigation = navigation;
+            }
+            contrastButton.onClick.AddListener(RefreshAccessibilityControls);
+            RefreshAccessibilityControls();
+            UiAccessibility.Attach(panel, fitWindow: true);
             return panel;
+
+            void RefreshAccessibilityControls()
+            {
+                int current = UiAccessibility.TextSize;
+                sizeCaption.text = $"글자 크기: {sizeNames[current]}";
+                for (int i = 0; i < sizeButtons.Length; i++)
+                    sizeButtons[i].image.color = i == current ? AccentColor : ButtonColor;
+                contrastLabel.text = UiAccessibility.HighContrast ? "높은 대비: 켜짐" : "높은 대비: 꺼짐";
+            }
         }
 
         private void ShowSlots(RectTransform panel, bool saving, string message = "")

@@ -124,12 +124,17 @@ namespace InfraTown.EventSystem
                 TutorialStep.Build("guide_power_pole", "power_pole", infra, small, cancel, "slot:power_pole"),
                 TutorialStep.Do("guide_overview_open", TutorialGoal.OpenOverview, "TopHUDManager.overviewButton", "OverviewButton", "OpenOverviewButton"),
                 TutorialStep.Do("guide_overview_close", TutorialGoal.CloseOverview,
-                    "OverviewUI.closeButton", "OverviewUI.powerSlider", "OverviewUI.gasSlider", "OverviewUI.subsidySlider", "OverviewUI.overviewTabs"),
+                    "OverviewUI.closeButton", "OverviewUI.powerSlider", "OverviewUI.gasSlider", "OverviewUI.subsidySlider",
+                    "TownHudAssist._fundingStepButtons", "OverviewUI.overviewTabs"),
                 TutorialStep.Do("guide_speed", TutorialGoal.ChangeSpeed, "TimeUI.btnPause", "TimeUI.btnSpeed1", "TimeUI.btnSpeed2", "TimeUI.btnSpeed3"),
                 new TutorialStep
                 {
                     stepId = "guide_demolish", goal = TutorialGoal.Demolish, allowBuildingClick = true,
-                    allowedTargets = new List<string> { "BuildingUIManager.btnDemolish", "BuildingUIManager.btnCloseInfo", "BuildingUIManager.btnInfo" },
+                    allowedTargets = new List<string>
+                    {
+                        "BuildingUIManager.btnDemolish", "BuildingUIManager.btnCloseInfo", "BuildingUIManager.btnInfo",
+                        "DemolitionConfirmation.keepButton", "DemolitionConfirmation.demolishButton"
+                    },
                 },
                 TutorialStep.Talk("guide_finish"),
             };
@@ -713,8 +718,8 @@ namespace InfraTown.EventSystem
             },
             "guide_demolish" => new[]
             {
-                S("잘못 지은 건물은 허물 수 있어요. 맵에서 건물을 하나 눌러 정보창을 열고 철거 버튼을 눌러 보세요.",
-                  "건물을 누르고 철거 버튼을 눌러 보세요."),
+                S("잘못 지은 건물은 허물 수 있어요. 맵에서 건물을 누르고 철거를 선택하세요. 확인창이 나오면 철거하기를 누르세요.",
+                  "건물을 누르고 철거를 고르세요. 확인창이 나오면 철거하기를 누르세요."),
                 S("집을 허물면 살던 주민들이 갈 곳을 잃어 불만이 생기니, 실제로 할 때는 조심해 주세요.",
                   "집을 부수면 주민들이 속상해해요. 조심해요."),
             },
