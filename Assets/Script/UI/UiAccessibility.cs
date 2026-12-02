@@ -45,6 +45,13 @@ namespace InfraTown.UI
 
         private void Start() => Initialize();
 
+        private void OnEnable()
+        {
+            if (initialized) SubscribeAndApply();
+        }
+
+        private void OnDisable() => SettingsChanged -= Apply;
+
         private void Initialize()
         {
             if (initialized) return;
@@ -63,10 +70,19 @@ namespace InfraTown.UI
             if (dialoguePanel != null) dialogueTop = dialoguePanel.anchorMax;
 
             var registered = new HashSet<TMP_Text>();
-            foreach (var root in textRoots)
-                foreach (var label in root.GetComponentsInChildren<TMP_Text>(true))
-                    if (registered.Add(label)) labels.Add(new LabelStyle(label, scrolling.Contains(label)));
+            if (textRoots != null)
+                foreach (var root in textRoots)
+                {
+                    if (root == null) continue;
+                    foreach (var label in root.GetComponentsInChildren<TMP_Text>(true))
+                        if (registered.Add(label)) labels.Add(new LabelStyle(label, scrolling.Contains(label)));
+                }
 
+            if (isActiveAndEnabled) SubscribeAndApply();
+        }
+
+        private void SubscribeAndApply()
+        {
             SettingsChanged += Apply;
             Apply();
         }
@@ -80,11 +96,12 @@ namespace InfraTown.UI
 
         private void OnRectTransformDimensionsChange()
         {
-            if (initialized) ResizeWindows(TextSize);
+            if (initialized && isActiveAndEnabled) ResizeWindows(TextSize);
         }
 
         private void Apply()
         {
+            if (this == null || !isActiveAndEnabled) return;
             int size = TextSize;
             float scale = size == 2 ? 1.30f : size == 1 ? 1.15f : 1f;
             bool contrast = HighContrast;
@@ -92,7 +109,7 @@ namespace InfraTown.UI
             foreach (var label in labels) label.Apply(scale, contrast, contrastMaterials);
             foreach (var scroll in scrollViews)
             {
-                if (!scroll.isActiveAndEnabled) continue;
+                if (scroll == null || !scroll.isActiveAndEnabled || scroll.viewport == null) continue;
                 LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.viewport);
                 scroll.verticalNormalizedPosition = 1f;
             }
@@ -105,8 +122,9 @@ namespace InfraTown.UI
             {
                 foreach (var window in expandableWindows)
                 {
-                    var parent = (RectTransform)window.parent;
-                    if (parent.rect.width <= 0 || parent.rect.height <= 0) continue;
+                    if (window == null || !(window.parent is RectTransform parent) ||
+                        parent.rect.width <= 0 || parent.rect.height <= 0 ||
+                        window.rect.width <= 0 || window.rect.height <= 0) continue;
                     float fit = Mathf.Min((parent.rect.width - 32) / window.rect.width,
                         (parent.rect.height - 32) / window.rect.height);
                     window.localScale = Vector3.one * Mathf.Clamp(fit, 0.1f, expansion);

@@ -1,8 +1,11 @@
 ﻿using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using InfraTown.Building;
+using InfraTown.Satisfaction;
+using InfraTown.Services;
 using DG.Tweening;
 using InfraTown.UI;
 
@@ -62,6 +65,7 @@ namespace InfraTown.UI
         public TextMeshProUGUI txtCost; //[cite: 18]
         [SerializeField] private TextMeshProUGUI txtMonthlyCost;
         public TextMeshProUGUI txtDescription; //[cite: 18]
+        [SerializeField] private bool showHousingDetails;
         public Button btnCloseInfo; //[cite: 18]
 
         private BuildingInstance _selectedBuilding; //[cite: 18]
@@ -483,7 +487,9 @@ namespace InfraTown.UI
             }
             if (txtDescription != null)
             {
-                txtDescription.text = data.description;
+                txtDescription.text = showHousingDetails && data.category == BuildingType.Housing
+                    ? GetHousingDescription(_selectedBuilding, data.description)
+                    : data.description;
                 UiAccessibility.ResetReadingPosition(txtDescription);
             }
 
@@ -498,6 +504,40 @@ namespace InfraTown.UI
                 infoPanel.transform.localScale = Vector3.one * 0.8f;
                 infoPanel.transform.DOScale(Vector3.one, 0.4f).SetEase(Ease.OutBack);
             }
+        }
+
+        private static readonly ServiceType[] HousingServices =
+        {
+            ServiceType.Hospital, ServiceType.School, ServiceType.FireStation,
+            ServiceType.Police, ServiceType.Convenience
+        };
+
+        private static string GetHousingDescription(BuildingInstance building, string description)
+        {
+            var text = new StringBuilder();
+            text.AppendLine("주택 생활 정보");
+            if (building.TryGetComponent<HousingInstance>(out var housing))
+            {
+                float score = housing.CurrentSatisfaction;
+                var state = SatisfactionManager.Instance?.GetState(score);
+                string stateLabel = state == SatisfactionState.Good ? " · 좋음" :
+                    state == SatisfactionState.Bad ? " · 나쁨" : state.HasValue ? " · 보통" : "";
+                text.AppendLine($"주민 만족도  {score:0.#}%{stateLabel}");
+            }
+
+            var services = ServiceAccessibilityManager.Instance;
+            if (services != null)
+            {
+                foreach (var service in HousingServices)
+                {
+                    string access = !services.HasService(service) ? "미설치" :
+                        !services.HasPoweredService(service) ? "전력 부족으로 이용 불가" :
+                        $"{services.GetAccessTime(building, service):0.#}분";
+                    text.AppendLine($"{TownFeatureUI.ServiceName(service)}  {access}");
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(description)) text.AppendLine().Append(description);
+            return text.ToString().TrimEnd();
         }
 
         private void DemolishSelectedBuilding()

@@ -17,7 +17,8 @@ namespace InfraTown.Core
         /// </summary>
         public static bool IsPointerOverUI()
         {
-            if (InfraTown.UI.ConstructionHelpWindow.IsOpen || InfraTown.UI.DemolitionConfirmation.IsOpen) return true;
+            if (InfraTown.UI.ConstructionHelpWindow.IsOpen || InfraTown.UI.DemolitionConfirmation.IsOpen ||
+                InfraTown.UI.GamePauseMenu.IsTownModalOpen) return true;
             if (InfraTown.EventSystem.CutsceneManager.Instance != null && InfraTown.EventSystem.CutsceneManager.Instance.IsPlaying) return true;
             if (InfraTown.EventSystem.DialogueEventManager.Instance != null && InfraTown.EventSystem.DialogueEventManager.Instance.BlocksWorldInput) return true;
             if (OverrideForTests != null) return OverrideForTests();
