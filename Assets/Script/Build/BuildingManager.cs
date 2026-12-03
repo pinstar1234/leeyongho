@@ -968,6 +968,13 @@ namespace InfraTown.Building
             return _roadPoleGrid[cell.x, cell.y];
         }
 
+        /// <summary>그 칸을 차지한 건물 (도로 위 전신주는 빼고 — 전신주 아래 도로를 고를 때, 비었으면 null)</summary>
+        public BuildingInstance GetOccupantAt(Vector2Int cell)
+        {
+            if (cell.x < 0 || cell.y < 0 || cell.x >= 60 || cell.y >= 40) return null;
+            return _occupiedGrid[cell.x, cell.y];
+        }
+
         /// <summary>
         /// 건물 생성 + 점유 칸 등록 + 게임 루프 등록 (설치와 세이브 복원이 같이 씀). 검사·비용·OnBuildingPlaced는 부르는 쪽에서
         /// </summary>

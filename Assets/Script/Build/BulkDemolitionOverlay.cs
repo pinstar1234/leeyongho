@@ -1,0 +1,281 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using UIEventSystem = UnityEngine.EventSystems.EventSystem;
+using StandaloneInputModule = UnityEngine.EventSystems.StandaloneInputModule;
+using InfraTown.UI;
+
+namespace InfraTown.Building
+{
+    /// <summary>
+    /// 일괄 철거 임시 UI (사용자 기획 2026-12-03, 사용자 2회 확인 — 씬·프리팹·팀원 파일 변경 없이 코드로 그림).
+    /// ① '철거' 버튼: 씬에 'BulkDemolishButton'이라는 버튼이 있으면 그것을 쓰고, 없으면 건설 UI의 '인프라시설' 버튼을 복제해 그 오른쪽에 둠
+    ///    (건설 UI가 없는 씬이면 화면 오른쪽 아래에 그림). 누르면 철거 모드 켜기/끄기.
+    /// ② 철거 모드 동안 화면 아래 띠: '철거할 건물 N개' + [철거하기] [취소].
+    /// ③ [철거하기] → 일시정지 메뉴와 같은 모양의 확인 창 'N개를 철거할까요?' [철거하기] [유지하기] (떠 있는 동안 시간 정지).
+    /// 팀원 UI가 붙으면 BulkDemolitionManager의 createTemporaryUI를 끄면 그리지 않는다.
+    /// </summary>
+    public class BulkDemolitionOverlay : MonoBehaviour
+    {
+        public const string ModeButtonName = "BulkDemolishButton";
+        public const string ModeButtonLabel = "철거";
+        public const string ConfirmTitle = "일괄 철거";
+
+        private static readonly Color BarColor = new Color32(34, 40, 46, 235);
+        private static readonly Color DangerColor = new Color32(134, 50, 43, 255);
+        private static readonly Color NeutralColor = new Color32(216, 232, 205, 255);
+        private static readonly Color ActiveButtonTint = new Color32(255, 170, 120, 255);
+
+        /// <summary>철거 모드 켜기/끄기 버튼 (복제했거나 씬에 있던 것)</summary>
+        public Button ModeButton { get; private set; }
+        /// <summary>복제·직접 그린 버튼인지 (씬에 있던 버튼이면 false)</summary>
+        public bool ModeButtonCreated { get; private set; }
+
+        /// <summary>철거 모드 동안 보이는 아래 띠</summary>
+        public RectTransform Bar { get; private set; }
+        public TextMeshProUGUI SelectionText { get; private set; }
+        public Button BarConfirmButton { get; private set; }
+        public Button BarCancelButton { get; private set; }
+
+        /// <summary>확인 창 (떠 있을 때만 켜짐)</summary>
+        public GameObject ConfirmWindow { get; private set; }
+        public TextMeshProUGUI ConfirmMessage { get; private set; }
+        public Button ConfirmDemolishButton { get; private set; }
+        public Button ConfirmKeepButton { get; private set; }
+        public bool IsConfirmOpen => ConfirmWindow != null && ConfirmWindow.activeSelf;
+
+        private BulkDemolitionManager _manager;
+        private GameObject _canvas;
+        private Color _modeButtonColor = Color.white;
+        private bool _pausedTime;
+        private float _searchUntil;
+
+        private void Start()
+        {
+            _manager = GetComponent<BulkDemolitionManager>();
+            if (_manager == null) _manager = BulkDemolitionManager.Instance;
+            if (_manager == null) { enabled = false; return; }
+            BuildCanvas();
+            _manager.OnModeChanged += HandleModeChanged;
+            _manager.OnSelectionChanged += HandleSelectionChanged;
+            _searchUntil = Time.unscaledTime + 2f; // 건설 UI가 Start에서 인프라 버튼을 만들 때까지 잠깐 기다림
+            TryCreateModeButton(false);
+            Refresh();
+        }
+
+        private void OnDestroy()
+        {
+            if (_manager != null)
+            {
+                _manager.OnModeChanged -= HandleModeChanged;
+                _manager.OnSelectionChanged -= HandleSelectionChanged;
+            }
+            ReleasePause();
+            if (ModeButtonCreated && ModeButton != null) Destroy(ModeButton.gameObject);
+        }
+
+        private void Update()
+        {
+            if (ModeButton == null && _manager != null) TryCreateModeButton(Time.unscaledTime >= _searchUntil);
+            // 다른 이유로 모드가 꺼졌는데 확인 창이 남아 있으면 닫음
+            if (IsConfirmOpen && (_manager == null || !_manager.IsActive)) CloseConfirm();
+        }
+
+        // ───────────────────────── 버튼 ─────────────────────────
+
+        private void TryCreateModeButton(bool allowFallback)
+        {
+            // 팀원이 씬에 만든 버튼이 있으면 그것을 씀
+            var existing = GameObject.Find(ModeButtonName);
+            if (existing != null && existing.TryGetComponent(out Button sceneButton))
+            {
+                Use(sceneButton, false);
+                return;
+            }
+
+            var infra = BuildingUIManager.Instance != null ? BuildingUIManager.Instance.InfrastructureButton : null;
+            if (infra != null)
+            {
+                Use(CloneNextTo(infra), true);
+                return;
+            }
+
+            if (allowFallback) Use(CreateFallbackButton(), true);
+        }
+
+        private void Use(Button button, bool created)
+        {
+            ModeButton = button;
+            ModeButtonCreated = created;
+            if (button == null) return;
+            if (button.targetGraphic != null) _modeButtonColor = button.targetGraphic.color;
+            button.onClick.AddListener(() => _manager?.Toggle());
+            Refresh();
+        }
+
+        /// <summary>인프라 버튼을 복제해 같은 줄 오른쪽(버튼 간격만큼)에 둔다. 글자는 '철거', 다른 자식(아이콘)은 숨김</summary>
+        private static Button CloneNextTo(Button template)
+        {
+            var templateRect = (RectTransform)template.transform;
+            var clone = Instantiate(template, template.transform.parent);
+            clone.name = ModeButtonName + " (auto)";
+            clone.onClick = new Button.ButtonClickedEvent(); // 복제된 인스펙터 연결(인프라 목록 열기 등)을 버림
+            clone.interactable = true;
+
+            // 간격: 같은 줄에서 바로 왼쪽 버튼과의 거리 (없으면 버튼 너비 + 16)
+            float spacing = templateRect.rect.width + 16f;
+            float nearestLeft = float.NegativeInfinity;
+            foreach (Transform sibling in templateRect.parent)
+            {
+                if (sibling == templateRect || sibling == clone.transform || !(sibling is RectTransform rt) || sibling.GetComponent<Button>() == null) continue;
+                if (Mathf.Abs(rt.anchoredPosition.y - templateRect.anchoredPosition.y) > 1f) continue;
+                if (rt.anchoredPosition.x < templateRect.anchoredPosition.x - 1f && rt.anchoredPosition.x > nearestLeft) nearestLeft = rt.anchoredPosition.x;
+            }
+            if (!float.IsNegativeInfinity(nearestLeft)) spacing = templateRect.anchoredPosition.x - nearestLeft;
+            var cloneRect = (RectTransform)clone.transform;
+            cloneRect.anchoredPosition = templateRect.anchoredPosition + new Vector2(spacing, 0f);
+            clone.transform.SetSiblingIndex(template.transform.GetSiblingIndex() + 1);
+
+            var label = clone.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.text = ModeButtonLabel;
+            foreach (Transform child in clone.transform)
+                if (label == null || (child != label.transform && !label.transform.IsChildOf(child))) child.gameObject.SetActive(false);
+            return clone;
+        }
+
+        /// <summary>건설 UI가 없는 씬: 화면 오른쪽 아래에 직접 그림</summary>
+        private Button CreateFallbackButton()
+        {
+            if (_canvas == null) return null;
+            var rect = GamePauseMenu.CreateRect(_canvas.transform, ModeButtonName + " (auto)", 120, 48);
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 0f);
+            rect.anchoredPosition = new Vector2(-24f, 24f);
+            return CreateSmallButton(rect, ModeButtonLabel, DangerColor, Color.white, null);
+        }
+
+        // ───────────────────────── 띠·확인 창 ─────────────────────────
+
+        private void BuildCanvas()
+        {
+            if (UIEventSystem.current == null)
+                new GameObject("EventSystem", typeof(UIEventSystem), typeof(StandaloneInputModule)).transform.SetParent(transform, false);
+
+            _canvas = new GameObject("Bulk Demolition Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            _canvas.transform.SetParent(transform, false);
+            var canvas = _canvas.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 900; // 게임 UI 위, 일시정지 메뉴(1100) 아래
+            var scaler = _canvas.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280, 720);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+
+            // 아래 띠
+            Bar = GamePauseMenu.CreateRect(_canvas.transform, "Bulk Demolition Bar", 660, 64);
+            Bar.anchorMin = Bar.anchorMax = Bar.pivot = new Vector2(0.5f, 0f);
+            Bar.anchoredPosition = new Vector2(0f, 150f);
+            GamePauseMenu.AddImage(Bar, BarColor, true);
+            SelectionText = GamePauseMenu.CreateLabel(GamePauseMenu.CreateRect(Bar, "Selection", 360, 56, -140, 0), "", 18);
+            SelectionText.enableWordWrapping = true;
+            BarConfirmButton = CreateSmallButton(GamePauseMenu.CreateRect(Bar, "Demolish", 120, 44, 125, 0), "철거하기", DangerColor, Color.white, OpenConfirm);
+            BarCancelButton = CreateSmallButton(GamePauseMenu.CreateRect(Bar, "Cancel", 100, 44, 260, 0), "취소", NeutralColor, new Color32(40, 48, 40, 255), () => _manager?.Exit());
+            Bar.gameObject.SetActive(false);
+
+            // 확인 창
+            var backdrop = GamePauseMenu.SetFill(GamePauseMenu.CreateRect(_canvas.transform, "Bulk Demolition Confirm"));
+            GamePauseMenu.AddImage(backdrop, new Color(0f, 0f, 0f, 0.6f), true);
+            var panel = GamePauseMenu.CreatePanel(backdrop, ConfirmTitle, 320);
+            ConfirmMessage = GamePauseMenu.CreateLabel(GamePauseMenu.CreateRect(panel, "Message", 350, 110, 0, 40), "", 19);
+            ConfirmMessage.enableWordWrapping = true;
+            ConfirmDemolishButton = GamePauseMenu.CreateButton(panel, "철거하기", -50, ConfirmDemolition);
+            ConfirmDemolishButton.image.color = DangerColor;
+            ConfirmKeepButton = GamePauseMenu.CreateButton(panel, "유지하기", -106, CloseConfirm);
+            GamePauseMenu.LinkNavigation(ConfirmKeepButton, ConfirmDemolishButton);
+            ConfirmWindow = backdrop.gameObject;
+            ConfirmWindow.SetActive(false);
+        }
+
+        private static Button CreateSmallButton(RectTransform rect, string title, Color background, Color text, UnityEngine.Events.UnityAction action)
+        {
+            var image = GamePauseMenu.AddImage(rect, background, true);
+            var label = GamePauseMenu.CreateLabel(GamePauseMenu.SetFill(GamePauseMenu.CreateRect(rect, "Label")), title, 19);
+            label.color = text;
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            if (action != null) button.onClick.AddListener(action);
+            return button;
+        }
+
+        /// <summary>띠의 [철거하기]: 고른 게 있으면 확인 창을 띄움 (없으면 안내 토스트)</summary>
+        public void OpenConfirm()
+        {
+            if (_manager == null || !_manager.IsActive) return;
+            int count = _manager.SelectedCount;
+            if (count == 0)
+            {
+                ToastUIManager.Instance?.ShowToast(BulkDemolitionManager.EmptySelectionError);
+                return;
+            }
+            int building = _manager.SelectedUnderConstructionCount;
+            ConfirmMessage.text = building > 0
+                ? $"건물 {count}개를 철거할까요?\n공사 중인 {building}개는 바로 취소되고 건설비는 돌려받지 못해요."
+                : $"건물 {count}개를 철거할까요?\n철거를 시작하면 바로 쓸 수 없게 돼요.";
+            ConfirmWindow.SetActive(true);
+            if (!_pausedTime && InfraTown.TimeSystem.TimeManager.Instance != null)
+            {
+                InfraTown.TimeSystem.TimeManager.Instance.RequestEventPause(this);
+                _pausedTime = true;
+            }
+            UIEventSystem.current?.SetSelectedGameObject(ConfirmKeepButton.gameObject);
+        }
+
+        /// <summary>확인 창 [유지하기]: 창만 닫음 (고른 것과 철거 모드는 그대로)</summary>
+        public void CloseConfirm()
+        {
+            if (ConfirmWindow != null) ConfirmWindow.SetActive(false);
+            ReleasePause();
+            UIEventSystem.current?.SetSelectedGameObject(null);
+        }
+
+        /// <summary>확인 창 [철거하기]: 한 번에 철거</summary>
+        public void ConfirmDemolition()
+        {
+            CloseConfirm();
+            _manager?.ConfirmDemolition();
+        }
+
+        private void ReleasePause()
+        {
+            if (!_pausedTime) return;
+            _pausedTime = false;
+            InfraTown.TimeSystem.TimeManager.Instance?.ReleaseEventPause(this);
+        }
+
+        // ───────────────────────── 갱신 ─────────────────────────
+
+        private void HandleModeChanged(bool active)
+        {
+            if (!active) CloseConfirm();
+            Refresh();
+        }
+
+        private void HandleSelectionChanged(int count) => Refresh();
+
+        private void Refresh()
+        {
+            bool active = _manager != null && _manager.IsActive;
+            if (Bar != null) Bar.gameObject.SetActive(active);
+            if (SelectionText != null && _manager != null)
+            {
+                int count = _manager.SelectedCount;
+                int building = _manager.SelectedUnderConstructionCount;
+                SelectionText.text = count == 0
+                    ? "철거할 건물을 클릭하거나 끌어서 고르세요\n(오른쪽 클릭: 나가기)"
+                    : building > 0 ? $"철거할 건물 {count}개 (공사 중 {building}개)" : $"철거할 건물 {count}개";
+            }
+            if (BarConfirmButton != null) BarConfirmButton.interactable = active && _manager.SelectedCount > 0;
+            if (ModeButton != null && ModeButton.targetGraphic != null)
+                ModeButton.targetGraphic.color = active ? ActiveButtonTint : _modeButtonColor;
+        }
+    }
+}

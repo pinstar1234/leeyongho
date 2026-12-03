@@ -138,10 +138,25 @@ namespace InfraTown.Building
         /// <summary>공사 기간 없이 바로 완공된 건물의 완공 알림 (BuildingManager가 설치 직후 부름)</summary>
         internal static void RaiseConstructionCompleted(BuildingInstance building) => OnConstructionCompleted?.Invoke(building);
 
+        // 일괄 철거 모드에서 고른 건물 표시 (사용자 기획 2026-12-03, 공사·철거 색보다 우선)
+        private Color? _selectionTint;
+
+        /// <summary>일괄 철거로 골라져 있는지 (BulkDemolitionManager가 표시)</summary>
+        public bool IsSelectedForDemolition => _selectionTint != null;
+
+        /// <summary>일괄 철거 선택 표시를 켜고 끔 (색은 머티리얼은 그대로 두고 덮어씌움)</summary>
+        public void SetDemolitionSelected(bool selected, Color tint)
+        {
+            Color? next = selected ? tint : (Color?)null;
+            if (next == _selectionTint) return;
+            _selectionTint = next;
+            ApplyPhaseVisual();
+        }
+
         private void ApplyPhaseVisual()
         {
             if (_phaseBlock == null) _phaseBlock = new MaterialPropertyBlock();
-            Color? tint = Phase switch
+            Color? tint = _selectionTint ?? Phase switch
             {
                 BuildingPhase.UnderConstruction => ConstructionTint,
                 BuildingPhase.Demolishing => DemolitionTint,
@@ -180,6 +195,9 @@ namespace InfraTown.Building
 
             // 건설 모드 중에는 건물 정보 창을 띄우지 않음 (설치 클릭이 옆 건물 클릭으로 처리되지 않도록)
             if (BuildingManager.Instance != null && BuildingManager.Instance.IsBuildMode) return;
+
+            // 일괄 철거 모드에서는 클릭이 선택이 됨 (BulkDemolitionManager가 그리드 클릭으로 처리) — 정보창을 띄우지 않음
+            if (BulkDemolitionManager.IsActiveNow) return;
 
             // 배드엔딩(게임 오버) 뒤에는 건물 정보 창(철거 버튼)을 띄우지 않음 (사용자 기획 2026-11-24)
             if (!InfraTown.Core.GameOutcomeManager.CanModifyTownNow) return;

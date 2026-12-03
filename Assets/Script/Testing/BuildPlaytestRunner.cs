@@ -103,6 +103,7 @@ namespace InfraTown.Testing
                 ("Build_DragPlacement", Build_DragPlacement),
                 ("Build_RoadVariantR", Build_RoadVariantR),
                 ("Build_ConstructionDurations", Build_ConstructionDurations),
+                ("Build_BulkDemolition", Build_BulkDemolition),
                 ("Pop_WeeklyInflow", Pop_WeeklyInflow),
                 ("Pop_UnlocksAllTiersAt300", Pop_UnlocksAllTiersAt300),
                 ("Satisfaction_MiddleVillage84", Satisfaction_MiddleVillage84),
@@ -705,6 +706,76 @@ namespace InfraTown.Testing
             }
             finally
             {
+                BuildingManager.SkipDurationsForAutomatedTests = true;
+                foreach (var b in created) if (b != null) Demolish(b);
+            }
+            yield return Frames(1);
+        }
+
+        /// <summary>
+        /// 일괄 철거 (사용자 기획 2026-12-03): 자동으로 붙은 매니저·임시 UI의 실제 버튼과 그리드 드래그로
+        /// 운영 중 주택 2채 + 공사 중 주택 1채를 한 번에 고르고 확인 → 운영 중은 철거 기간(칸 유지, 바로 기능 정지), 공사 중은 즉시 취소
+        /// </summary>
+        private IEnumerator Build_BulkDemolition()
+        {
+            var bulk = BulkDemolitionManager.Instance;
+            if (!Expect(bulk != null, "BulkDemolitionManager가 자동으로 추가되지 않음")) yield break;
+            var overlay = bulk.GetComponent<BulkDemolitionOverlay>();
+            if (!Expect(overlay != null && overlay.ModeButton != null, "일괄 철거 임시 버튼이 없음")) yield break;
+            var grid = InfraTown.Grid.LightweightGridManager.Instance;
+            if (!Expect(grid != null, "LightweightGridManager 없음")) yield break;
+
+            BuildingManager.SkipDurationsForAutomatedTests = false;
+            EconomyManager.Instance.AddMoney(100_000);
+            var created = new List<BuildingInstance>();
+            try
+            {
+                var house = Data("house");
+                int capacityBefore = PopulationManager.Instance.MaxPopulationCapacity;
+                var houses = new List<BuildingInstance>();
+                for (int x = 52; x <= 54; x++)
+                {
+                    var h = PlaceWithRoad("house", x, 30, 0f, created);
+                    if (!Expect(h != null, $"주택 ({x},30) 설치 실패: {Buildings.LastPlacementError}")) yield break;
+                    created.Add(h);
+                    houses.Add(h);
+                }
+                houses[0].SetOperating();
+                houses[1].SetOperating();
+                InfraTown.Core.GameLoopManager.Instance.RecalculateAll(); // SetOperating은 재계산하지 않음 (테스트용)
+                Expect(houses[2].IsUnderConstruction, "세 번째 주택이 공사 중이 아님");
+                int capacityRunning = PopulationManager.Instance.MaxPopulationCapacity;
+
+                overlay.ModeButton.onClick.Invoke();
+                yield return Frames(1);
+                if (!Expect(bulk.IsActive, $"철거 버튼을 눌러도 철거 모드가 아님 ({bulk.LastError})")) yield break;
+                grid.BeginDrag(new Vector2Int(52, 30));
+                grid.UpdateDrag(new Vector2Int(54, 30));
+                grid.EndDrag();
+                yield return Frames(1);
+                Expect(bulk.SelectedCount == 3 && bulk.SelectedUnderConstructionCount == 1, $"드래그로 고른 수 {bulk.SelectedCount} (공사 중 {bulk.SelectedUnderConstructionCount}) — 3 (1)이어야 함");
+
+                int money = EconomyManager.Instance.CurrentMoney;
+                overlay.BarConfirmButton.onClick.Invoke();
+                yield return Frames(1);
+                Expect(overlay.IsConfirmOpen, "[철거하기]를 눌러도 확인 창이 안 뜸");
+                overlay.ConfirmDemolishButton.onClick.Invoke();
+                yield return Frames(1);
+                Expect(!bulk.IsActive && !overlay.IsConfirmOpen, "철거한 뒤에도 철거 모드·확인 창이 남음");
+                Expect(houses[0] != null && houses[0].IsDemolishing && houses[1] != null && houses[1].IsDemolishing, "운영 중 주택이 철거 중이 아님");
+                Expect(houses[2] == null && Buildings.GetBuildingAt(new Vector2Int(54, 30)) == null, "공사 중 주택이 즉시 취소되지 않음");
+                Expect(EconomyManager.Instance.CurrentMoney == money, "공사 취소에 환불이 있음");
+                Expect(PopulationManager.Instance.MaxPopulationCapacity == capacityRunning - 2 * house.housingCapacity, "철거를 시작했는데 수용 인구에서 안 빠짐");
+                Expect(Buildings.GetBuildingAt(new Vector2Int(52, 30)) == houses[0], "철거 중인데 칸이 비었음");
+
+                AdvanceWeeks(house.demolitionWeeks);
+                yield return Frames(1);
+                Expect(houses[0] == null && houses[1] == null, $"철거 {house.demolitionWeeks}주 뒤에도 주택이 남음");
+                Expect(PopulationManager.Instance.MaxPopulationCapacity == capacityBefore, "정리 뒤 수용 인구가 돌아오지 않음");
+            }
+            finally
+            {
+                bulk.Exit();
                 BuildingManager.SkipDurationsForAutomatedTests = true;
                 foreach (var b in created) if (b != null) Demolish(b);
             }
