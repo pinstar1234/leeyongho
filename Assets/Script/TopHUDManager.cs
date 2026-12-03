@@ -14,6 +14,7 @@ namespace InfraTown.UI
         [Header("자금 (Money) UI")]
         [SerializeField] private TextMeshProUGUI moneyText;
         [SerializeField] private RectTransform moneyContainer;
+        [SerializeField] private string moneyUnit = "원";
 
         [Header("전력 (Power) UI")]
         [SerializeField] private TextMeshProUGUI powerText;
@@ -105,7 +106,7 @@ namespace InfraTown.UI
                 _displayedMoney = EconomyManager.Instance.CurrentMoney;
                 if (moneyText != null)
                 {
-                    moneyText.text = EconomyManager.FormatManWon(_displayedMoney);
+                    moneyText.text = $"{_displayedMoney:N0} {moneyUnit}";
                 }
             }
 
@@ -136,7 +137,7 @@ namespace InfraTown.UI
             _moneyCountTween = DOVirtual.Int(startValue, currentBalance, 0.35f, value =>
             {
                 _displayedMoney = value;
-                moneyText.text = EconomyManager.FormatManWon(_displayedMoney);
+                moneyText.text = $"{_displayedMoney:N0} {moneyUnit}";
             }).SetEase(Ease.OutCubic).SetUpdate(true);
 
             if (moneyContainer != null && changeAmount != 0)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using InfraTown.EventSystem;
 using InfraTown.Grid;
 using InfraTown.TimeSystem;
@@ -24,15 +25,22 @@ namespace InfraTown.UI
 
         private RectTransform overlay;
         private Button launcher;
-        private Button buildingButton;
-        private Button dragButton;
+        private Button closeButton;
+        private Button[] groupButtons;
+        private Button[][] topicButtons;
+        private RectTransform[] sidebars;
         private Button playbackButton;
         private TextMeshProUGUI title;
         private TextMeshProUGUI instructions;
         private TextMeshProUGUI playbackLabel;
+        private RectTransform demoPage;
+        private RectTransform textPage;
+        private readonly TextMeshProUGUI[] sectionHeadings = new TextMeshProUGUI[3];
+        private readonly TextMeshProUGUI[] sectionTexts = new TextMeshProUGUI[3];
         private ConstructionHelpDemo demo;
         private TimeManager pausedTime;
-        private bool showingDrag;
+        private int selectedGroup;
+        private int selectedTopic;
 
         private void Start()
         {
@@ -104,8 +112,8 @@ namespace InfraTown.UI
             pausedTime = TimeManager.Instance;
             pausedTime?.RequestEventPause(this);
             overlay.gameObject.SetActive(true);
-            ShowTopic(showingDrag);
-            UIEventSystem.current?.SetSelectedGameObject((showingDrag ? dragButton : buildingButton).gameObject);
+            ShowTopic(selectedGroup, selectedTopic);
+            UIEventSystem.current?.SetSelectedGameObject(topicButtons[selectedGroup][selectedTopic].gameObject);
         }
 
         private void Close()
@@ -123,40 +131,100 @@ namespace InfraTown.UI
             var background = AddSprite(panel, paper, Color.white);
             background.type = Image.Type.Sliced;
             Label(Region(panel, "Heading", .045f, .88f, .72f, .97f), "도움말", 56f, Ink, TextAlignmentOptions.MidlineLeft);
-            var closeButton = MakeButton(panel, "닫기", .875f, .886f, .952f, .962f, unselected, Ink, 23f, Close);
+            closeButton = MakeButton(panel, "닫기", .875f, .886f, .952f, .962f, unselected, Ink, 23f, Close);
 
             var divider = Region(panel, "Wood Divider", .026f, .765f, .974f, .808f);
             AddSprite(divider, wood, new Color32(220, 202, 175, 255));
-            var tab = Region(panel, "Construction Tab", .046f, .776f, .228f, .865f);
-            AddSprite(tab, selected, Color.white);
-            Label(tab, "건축", 36f, Cream, TextAlignmentOptions.Center);
-
             var line = Region(panel, "Sidebar Divider", .229f, .046f, .231f, .765f);
             GamePauseMenu.AddImage(line, new Color32(192, 166, 121, 255));
-            buildingButton = MakeButton(panel, "건축", .037f, .638f, .219f, .731f, unselected, Ink, 30f, () => ShowTopic(false));
-            dragButton = MakeButton(panel, "연속건축", .037f, .534f, .219f, .627f, unselected, Ink, 30f, () => ShowTopic(true));
+            BuildTopicNavigation(panel);
             title = Label(Region(panel, "Topic Title", .255f, .663f, .957f, .739f), "", 43f, Ink, TextAlignmentOptions.MidlineLeft);
-            var frame = Region(panel, "Construction Demonstration", .254f, .23f, .958f, .651f);
+            demoPage = Region(panel, "Demo Page", .254f, .054f, .958f, .651f);
+            var frame = Region(demoPage, "Construction Demonstration", 0f, .295f, 1f, 1f);
             GamePauseMenu.AddImage(frame, new Color32(96, 77, 48, 255));
             demo = Region(frame, "Animated Yard", .003f, .009f, .997f, .991f).gameObject.AddComponent<ConstructionHelpDemo>();
             demo.raycastTarget = false;
+            var caption = Region(demo.transform, "Demolition Step", .68f, .74f, .97f, .875f);
+            demo.DemolitionCaption = Label(caption, "", 26f, Cream, TextAlignmentOptions.Center);
             playbackButton = MakeButton(frame, "일시정지", .02f, .04f, .19f, .20f, selected, Cream, 23f, TogglePlayback);
             playbackLabel = playbackButton.GetComponentInChildren<TextMeshProUGUI>();
-            instructions = Label(Region(panel, "Instructions", .255f, .054f, .959f, .207f), "", 32f, Ink, TextAlignmentOptions.TopLeft);
-            GamePauseMenu.LinkNavigation(buildingButton, dragButton, playbackButton, closeButton);
+            instructions = Label(Region(demoPage, "Instructions", 0f, 0f, 1f, .256f), "", 32f, Ink, TextAlignmentOptions.TopLeft);
+            textPage = Region(panel, "Text Page", .254f, .056f, .958f, .651f);
+            for (int i = 0; i < sectionHeadings.Length; i++)
+            {
+                float top = 1f - i / (float)sectionHeadings.Length;
+                var card = Region(textPage, $"Section {i + 1}", 0f, top - .30f, 1f, top);
+                var cardBackground = AddSprite(card, paper, Color.white);
+                cardBackground.type = Image.Type.Sliced;
+                sectionHeadings[i] = Label(Region(card, "Section Heading", .035f, .61f, .96f, .91f), "", 31f, Ink, TextAlignmentOptions.MidlineLeft);
+                sectionTexts[i] = Label(Region(card, "Section Text", .035f, .11f, .96f, .59f), "", 29f, Ink, TextAlignmentOptions.TopLeft);
+            }
         }
 
-        private void ShowTopic(bool drag)
+        private void BuildTopicNavigation(RectTransform panel)
         {
-            showingDrag = drag;
-            title.text = drag ? "연속건축" : "건축";
-            instructions.text = drag
-                ? "건물을 선택한 뒤 마우스 왼쪽 버튼을 누른 채 드래그하세요.\n버튼을 놓으면 건설 가능한 칸에 한꺼번에 지어집니다."
-                : "건축 메뉴에서 건물을 선택하세요.\n건설 가능한 칸을 클릭하면 건물 하나를 지을 수 있습니다.";
-            SetSelected(buildingButton, !drag);
-            SetSelected(dragButton, drag);
-            demo.Restart(drag);
-            playbackLabel.text = "일시정지";
+            var groups = ConstructionHelpTopics.Groups;
+            groupButtons = new Button[groups.Length];
+            topicButtons = new Button[groups.Length][];
+            sidebars = new RectTransform[groups.Length];
+            for (int i = 0; i < groups.Length; i++)
+            {
+                int groupIndex = i;
+                var group = groups[i];
+                float x = .046f + .195f * i;
+                groupButtons[i] = MakeButton(panel, group.Title, x, .776f, x + .182f, .865f, unselected, Ink, 36f,
+                    () => ShowTopic(groupIndex, selectedGroup == groupIndex ? selectedTopic : 0));
+
+                sidebars[i] = Region(panel, $"{group.Title} Topics", .037f, .096f, .219f, .731f);
+                topicButtons[i] = new Button[group.Topics.Length];
+                for (int j = 0; j < group.Topics.Length; j++)
+                {
+                    int topicIndex = j;
+                    float top = 1f - .164f * j;
+                    topicButtons[i][j] = MakeButton(sidebars[i], group.Topics[j].Title, 0f, top - .146f, 1f, top,
+                        unselected, Ink, 30f, () => ShowTopic(groupIndex, topicIndex));
+                }
+            }
+        }
+
+        private void ShowTopic(int groupIndex, int topicIndex)
+        {
+            selectedGroup = groupIndex;
+            selectedTopic = topicIndex;
+            var topic = ConstructionHelpTopics.Groups[groupIndex].Topics[topicIndex];
+            title.text = topic.Title;
+            for (int i = 0; i < groupButtons.Length; i++)
+            {
+                SetSelected(groupButtons[i], i == groupIndex);
+                sidebars[i].gameObject.SetActive(i == groupIndex);
+            }
+            var visibleTopics = topicButtons[groupIndex];
+            for (int i = 0; i < visibleTopics.Length; i++)
+                SetSelected(visibleTopics[i], i == topicIndex);
+
+            bool hasDemo = topic.Demo != HelpDemo.None;
+            demoPage.gameObject.SetActive(hasDemo);
+            textPage.gameObject.SetActive(!hasDemo);
+            if (hasDemo)
+            {
+                instructions.text = topic.Instructions;
+                demo.Restart(topic.Demo);
+                playbackLabel.text = "일시정지";
+            }
+            else
+            {
+                for (int i = 0; i < topic.Sections.Length; i++)
+                {
+                    sectionHeadings[i].text = topic.Sections[i].Heading;
+                    sectionTexts[i].text = topic.Sections[i].Text;
+                }
+            }
+
+            var navigation = new List<Selectable>(groupButtons);
+            navigation.AddRange(visibleTopics);
+            if (hasDemo) navigation.Add(playbackButton);
+            navigation.Add(closeButton);
+            GamePauseMenu.LinkNavigation(navigation.ToArray());
         }
 
         private void TogglePlayback()
