@@ -16,6 +16,7 @@ namespace InfraTown.UI
     {
         [Header("전체 UI 패널 제어")]
         [SerializeField] private GameObject overviewPanel; // 전체 UI 창 패널
+        [SerializeField] private BuildingUIManager buildingUI;
         [SerializeField] private Button closeButton;       // 닫기 버튼
         [SerializeField] private RectTransform windowRect; // ★ 슬라이드될 실제 팝업창(Window)의 RectTransform
         [SerializeField] private CanvasGroup dimCanvasGroup;// ★ 뒷배경 어두운 DimBackDrop의 CanvasGroup
@@ -182,6 +183,7 @@ namespace InfraTown.UI
         {
             if (overviewPanel == null || windowRect == null) return;
 
+            buildingUI?.HideBuildingDetailsImmediately();
             overviewPanel.SetActive(true);
             TimeManager.Instance?.RequestEventPause(this);
             RefreshAllData();
@@ -277,7 +279,7 @@ namespace InfraTown.UI
                     ? "\n" + FormatWarning($"다음 달 {power.NextMonthShortage} kW 부족")
                     : "";
                 powerPurchaseText.text = FormatMetric("다음 달 전력 구매",
-                    $"{power.TargetPurchasedPower} kW (월 {power.MonthlyPurchaseCost:N0} 원){shortage}");
+                    $"{power.TargetPurchasedPower} kW (월 {EconomyManager.FormatManWon(power.MonthlyPurchaseCost)}){shortage}");
             }
         }
 
@@ -299,7 +301,7 @@ namespace InfraTown.UI
                 string shortage = _gas.NextMonthShortage > 0
                     ? "\n" + FormatWarning($"다음 달 {_gas.NextMonthShortage:N0} 부족") : "";
                 gasPurchaseText.text = FormatMetric("다음 달 가스 구매",
-                    $"{_gas.TargetPurchasedGas:N0} (월 {_gas.MonthlyPurchaseCost:N0} 원){shortage}");
+                    $"{_gas.TargetPurchasedGas:N0} (월 {EconomyManager.FormatManWon(_gas.MonthlyPurchaseCost)}){shortage}");
             }
         }
 
@@ -330,7 +332,8 @@ namespace InfraTown.UI
             if (subsidyText != null)
             {
                 string maximumLabel = separateMetricLabels ? "최대" : "최대:";
-                subsidyText.text = FormatMetric("신청 지원금", $"{requested:N0} 원 / {maximumLabel} {maxEligible:N0} 원");
+                subsidyText.text = FormatMetric("신청 지원금",
+                    $"{EconomyManager.FormatManWon(requested)} / {maximumLabel} {EconomyManager.FormatManWon(maxEligible)}");
             }
         }
 

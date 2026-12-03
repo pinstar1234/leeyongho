@@ -209,9 +209,7 @@ namespace InfraTown.Satisfaction
                 {
                     if (affector == housing) continue;
 
-                    int distance = GetTileDistance(housing.OriginGridPos, affector.OriginGridPos);
-
-                    if (distance <= affector.Data.satisfactionRadius)
+                    if (IsWithinImpactRadius(housing.OriginGridPos, affector.OriginGridPos, affector.Data.satisfactionRadius))
                     {
                         satisfactionOffset += affector.Data.satisfactionImpact;
                     }
@@ -281,9 +279,10 @@ namespace InfraTown.Satisfaction
             return SatisfactionState.Normal;
         }
 
-        private int GetTileDistance(Vector2Int posA, Vector2Int posB)
+        public static bool IsWithinImpactRadius(Vector2Int housingOrigin, Vector2Int facilityOrigin, int radius)
         {
-            return Mathf.Max(Mathf.Abs(posA.x - posB.x), Mathf.Abs(posA.y - posB.y));
+            var delta = housingOrigin - facilityOrigin;
+            return Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y)) <= radius;
         }
 
         private SatisfactionTier CalculateTier(float score)

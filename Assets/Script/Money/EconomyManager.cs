@@ -14,6 +14,10 @@ namespace InfraTown.Economy
 
         public int CurrentMoney { get; private set; }
 
+        /// <summary>원 단위 금액을 만 원으로 표시하며, 1원까지 보존한다.</summary>
+        public static string FormatManWon(long won) =>
+            FormattableString.Invariant($"{won / 10_000m:#,0.####} 만 원");
+
         private int _requestedSubsidyAmount = 15000; // 이번 정산에 신청된 지원금 = 플레이어가 정한 금액을 지금 최대치로 자른 값 (기본 15,000원)
 
         // 신청 지원금 회복 (사용자 기획 2026-11-24): 인구가 줄어 최대치가 줄면 신청액도 줄지만(의도),

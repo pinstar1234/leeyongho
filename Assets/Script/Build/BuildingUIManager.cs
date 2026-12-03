@@ -1,8 +1,12 @@
 ﻿using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using InfraTown.Building;
+using InfraTown.Economy;
+using InfraTown.Satisfaction;
+using InfraTown.Services;
 using DG.Tweening;
 using InfraTown.UI;
 
@@ -16,6 +20,8 @@ namespace InfraTown.UI
         public GameObject actionPanel; //[cite: 18]
         public Button btnInfo; //[cite: 18]
         public Button btnDemolish; //[cite: 18]
+        [SerializeField] private DemolitionConfirmation demolitionConfirmation;
+        [SerializeField] private TownMapOverlay townMapOverlay;
 
         [Header("1단계: 크기 선택 서브 메뉴 패널")]
         [SerializeField] private GameObject buildSubMenuPanel; //[cite: 18]
@@ -60,6 +66,7 @@ namespace InfraTown.UI
         public TextMeshProUGUI txtCost; //[cite: 18]
         [SerializeField] private TextMeshProUGUI txtMonthlyCost;
         public TextMeshProUGUI txtDescription; //[cite: 18]
+        [SerializeField] private bool showHousingDetails;
         public Button btnCloseInfo; //[cite: 18]
 
         private BuildingInstance _selectedBuilding; //[cite: 18]
@@ -390,6 +397,7 @@ namespace InfraTown.UI
             {
                 BuildingSlotUI slot = Instantiate(buildingSlotPrefab, buildingSlotContainer);
                 slot.SetupSlot(buildings[i]); //
+                UiAccessibility.Attach((RectTransform)slot.transform);
 
                 // DOTween 순차적 팝업 연출
                 slot.transform.localScale = Vector3.zero;
@@ -423,6 +431,11 @@ namespace InfraTown.UI
         // ==========================================
         public void OnBuildingClicked(BuildingInstance building)
         {
+            if (townMapOverlay != null && townMapOverlay.TryInspect(building))
+            {
+                if (actionPanel != null) actionPanel.SetActive(false);
+                return;
+            }
             _selectedBuilding = building; //[cite: 18]
             if (infoPanel != null) infoPanel.SetActive(false); //[cite: 18]
 
@@ -464,16 +477,22 @@ namespace InfraTown.UI
             {
                 if (txtCategory != null) txtCategory.text = GetCategoryName(data.category);
                 if (txtPower != null) txtPower.text = $"{data.requiredPower} kW";
-                if (txtCost != null) txtCost.text = $"{data.constructionCost:N0} 원";
-                txtMonthlyCost.text = $"{data.maintenanceCost:N0} 원";
+                if (txtCost != null) txtCost.text = EconomyManager.FormatManWon(data.constructionCost);
+                txtMonthlyCost.text = EconomyManager.FormatManWon(data.maintenanceCost);
             }
             else
             {
                 if (txtCategory != null) txtCategory.text = $"<b>분류:</b> {GetCategoryName(data.category)}";
                 if (txtPower != null) txtPower.text = $"<b>전력 소비:</b> {data.requiredPower} kW";
-                if (txtCost != null) txtCost.text = $"<b>유지비:</b> {data.maintenanceCost:N0}원/월\n<b>건설비:</b> {data.constructionCost:N0}원";
+                if (txtCost != null) txtCost.text = $"<b>유지비:</b> {EconomyManager.FormatManWon(data.maintenanceCost)}/월\n<b>건설비:</b> {EconomyManager.FormatManWon(data.constructionCost)}";
             }
-            if (txtDescription != null) txtDescription.text = data.description; //[cite: 18]
+            if (txtDescription != null)
+            {
+                txtDescription.text = showHousingDetails && data.category == BuildingType.Housing
+                    ? GetHousingDescription(_selectedBuilding, data.description)
+                    : data.description;
+                UiAccessibility.ResetReadingPosition(txtDescription);
+            }
 
             if (infoPanelCanvasGroup != null) //[cite: 18]
             {
@@ -488,23 +507,92 @@ namespace InfraTown.UI
             }
         }
 
+        private static readonly ServiceType[] HousingServices =
+        {
+            ServiceType.Hospital, ServiceType.School, ServiceType.FireStation,
+            ServiceType.Police, ServiceType.Convenience
+        };
+
+        private static string GetHousingDescription(BuildingInstance building, string description)
+        {
+            var text = new StringBuilder();
+            text.AppendLine("주택 생활 정보");
+            if (building.TryGetComponent<HousingInstance>(out var housing))
+            {
+                float score = housing.CurrentSatisfaction;
+                var state = SatisfactionManager.Instance?.GetState(score);
+                string stateLabel = state == SatisfactionState.Good ? " · 좋음" :
+                    state == SatisfactionState.Bad ? " · 나쁨" : state.HasValue ? " · 보통" : "";
+                text.AppendLine($"주민 만족도  {score:0.#}%{stateLabel}");
+            }
+
+            var services = ServiceAccessibilityManager.Instance;
+            if (services != null)
+            {
+                foreach (var service in HousingServices)
+                {
+                    string access = !services.HasService(service) ? "미설치" :
+                        !services.HasPoweredService(service) ? "전력 부족으로 이용 불가" :
+                        $"{services.GetAccessTime(building, service):0.#}분";
+                    text.AppendLine($"{TownFeatureUI.ServiceName(service)}  {access}");
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(description)) text.AppendLine().Append(description);
+            return text.ToString().TrimEnd();
+        }
+
         private void DemolishSelectedBuilding()
         {
-            if (_selectedBuilding != null) //[cite: 18]
-            {
-                // 기능 코드의 철거 (2026-12-03, 사용자 2회 확인): 철거 기간(1~3주)·공사 중 즉시 취소·게임 오버 뒤 철거 금지
-                _selectedBuilding.TryDemolish();
+            var building = _selectedBuilding;
+            if (building == null || !BuildingInstance.CanDemolishNow) return;
+
+            if (demolitionConfirmation != null)
+                demolitionConfirmation.Show(building, () => Demolish(building));
+            else
+                Demolish(building);
+        }
+
+        private void Demolish(BuildingInstance building)
+        {
+            // 기능 코드의 철거: 철거 기간(1~3주)·공사 중 즉시 취소·게임 오버 뒤 철거 금지
+            if (building != null && building.TryDemolish() && _selectedBuilding == building)
                 _selectedBuilding = null;
-            }
-            CloseAllUI(); //[cite: 18]
+            CloseAllUI();
+        }
+
+        public bool TryCancelDemolition() =>
+            demolitionConfirmation != null && demolitionConfirmation.CancelIfOpen();
+
+        public void HideBuildingDetailsImmediately()
+        {
+            TryCancelDemolition();
+            _selectedBuilding = null;
+            var eventSystem = UnityEngine.EventSystems.EventSystem.current;
+            var selected = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
+            if (selected != null &&
+                ((actionPanel != null && selected.transform.IsChildOf(actionPanel.transform)) ||
+                 (infoPanel != null && selected.transform.IsChildOf(infoPanel.transform))))
+                eventSystem.SetSelectedGameObject(null);
+
+            infoPanelCanvasGroup?.DOKill();
+            HidePanel(actionPanel);
+            HidePanel(infoPanel);
+        }
+
+        private static void HidePanel(GameObject panel)
+        {
+            if (panel == null) return;
+            panel.transform.DOKill();
+            panel.SetActive(false);
         }
 
         public void CloseAllUI()
         {
+            TryCancelDemolition();
             if (actionPanel != null && actionPanel.activeSelf) //[cite: 18]
             {
                 actionPanel.transform.DOKill();
-                actionPanel.transform.DOScale(Vector3.zero, 0.2f).SetEase(Ease.InBack)
+                actionPanel.transform.DOScale(Vector3.zero, 0.2f).SetEase(Ease.InBack).SetUpdate(true)
                     .OnComplete(() => actionPanel.SetActive(false));
             }
 
@@ -514,9 +602,9 @@ namespace InfraTown.UI
                 if (infoPanelCanvasGroup != null)
                 {
                     infoPanelCanvasGroup.DOKill();
-                    infoPanelCanvasGroup.DOFade(0f, 0.2f);
+                    infoPanelCanvasGroup.DOFade(0f, 0.2f).SetUpdate(true);
                 }
-                infoPanel.transform.DOScale(Vector3.zero, 0.25f).SetEase(Ease.InBack)
+                infoPanel.transform.DOScale(Vector3.zero, 0.25f).SetEase(Ease.InBack).SetUpdate(true)
                     .OnComplete(() => infoPanel.SetActive(false));
             }
 

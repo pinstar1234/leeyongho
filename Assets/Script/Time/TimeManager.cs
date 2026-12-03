@@ -65,8 +65,16 @@ namespace InfraTown.TimeSystem
         /// <summary>게임 시작부터 지난 주 수</summary>
         public int TotalWeeksPassed => _totalWeeksPassed;
 
-        /// <summary>이번 주가 얼마나 지났는지 0~1 (진행 바 등)</summary>
-        public float WeekProgress => secondsPerWeek > 0f ? Mathf.Clamp01(_weekTimer / secondsPerWeek) : 0f;
+        /// <summary>이번 주 진행률(0~1). 한 달 넘기기 중에는 스킵 간격을 기준으로 한다.</summary>
+        public float WeekProgress
+        {
+            get
+            {
+                float duration = IsSkipping ? skipSecondsPerWeek : secondsPerWeek;
+                float elapsed = IsSkipping ? _skipTimer : _weekTimer;
+                return duration > 0f ? Mathf.Clamp01(elapsed / duration) : 0f;
+            }
+        }
 
         // 시간 진행 상태
         private float _weekTimer = 0f;

@@ -472,12 +472,13 @@ namespace InfraTown.Tests.Playtest
             var service = ServiceAccessibilityManager.Instance;
 
             UiText(overview, "powerText", $"{power.CurrentUsedPower} / {power.CurrentAvailablePower} kW");
-            // 팀원 1(Jinyu234)이 문구를 바꿈: separateMetricLabels를 켜면 '한계 300명'·'최대 30,000 원' (콜론 없음)
+            // separateMetricLabels를 켜면 '한계 300명'·'최대 3 만 원' (콜론 없음)
             bool separate = TestWorld.GetField<bool>(overview, "separateMetricLabels");
             string colon = separate ? "" : ":";
             UiText(overview, "populationText", $"{pop.CurrentPopulation}명 / 한계{colon} {pop.MaxPopulationCapacity}명");
             UiText(overview, "satisfactionText", $"{Mathf.RoundToInt(sat.CurrentAverageSatisfaction)}%");
-            UiText(overview, "subsidyText", $"{eco.GetRequestedSubsidy():N0} 원 / 최대{colon} {eco.GetMaxEligibleSubsidy():N0} 원");
+            UiText(overview, "subsidyText",
+                $"{EconomyManager.FormatManWon(eco.GetRequestedSubsidy())} / 최대{colon} {EconomyManager.FormatManWon(eco.GetMaxEligibleSubsidy())}");
             UiText(overview, "patrolCountText", $"{service.DailyPolicePatrolCount} 회");
             UiText(overview, "hospitalTimeText", $"{service.HospitalAccessTime:F1} 분");
             UiText(overview, "fireStationTimeText", $"{service.FireStationAccessTime:F1} 분");
@@ -494,7 +495,7 @@ namespace InfraTown.Tests.Playtest
                 yield return Frames(1);
                 Check("슬라이더를 끝까지 올리면 신청 지원금 = 최대", eco.GetRequestedSubsidy() == eco.GetMaxEligibleSubsidy(),
                     $"{eco.GetRequestedSubsidy():N0}원");
-                UiText(overview, "subsidyText", $"{eco.GetRequestedSubsidy():N0} 원");
+                UiText(overview, "subsidyText", EconomyManager.FormatManWon(eco.GetRequestedSubsidy()));
             }
             else Note("subsidySlider 미연결");
 
@@ -514,7 +515,7 @@ namespace InfraTown.Tests.Playtest
                 Check("이번 달 보유 전력·잔액은 그대로 (다음 달부터 적용)",
                     power.CurrentAvailablePower == availableBefore && eco.CurrentMoney == moneyBefore,
                     $"보유 {power.CurrentAvailablePower} kW, 잔액 {eco.CurrentMoney:N0}");
-                UiText(overview, "powerPurchaseText", "800 kW (월 8,000 원)");
+                UiText(overview, "powerPurchaseText", "800 kW (월 0.8 만 원)");
 
                 powerSlider.value = 300; // 사용량(505kW)보다 적게 → 부족 경고
                 yield return Frames(1);
