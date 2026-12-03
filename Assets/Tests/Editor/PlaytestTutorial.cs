@@ -48,6 +48,42 @@ namespace InfraTown.Tests.Playtest
 
             var manager = BuildingManager.Instance;
             manager.RequireRoadAccess = true;
+
+            // ── T-S. 튜토리얼 중간에 저장 → 실제 불러오기 → 같은 단계부터 이어짐 (2026-12-03 버그: 불러오면 튜토리얼이 처음부터) ──
+            Section("T-S. 튜토리얼 중간에 저장하고 불러오기");
+            for (int guard = 0; guard < 30 && tutorial.IsActive && tutorial.CurrentStep?.stepId != "guide_house"; guard++)
+            {
+                for (int i = 0; i < 60 && dlg.IsPlaying && !tutorial.IsWaitingForAction; i++) { dlg.RevealCurrentLine(); dlg.Advance(); yield return null; }
+                if (tutorial.IsWaitingForAction && tutorial.CurrentStep?.goal == Dlg.TutorialGoal.PlaceBuilding)
+                    yield return TutorialPlace(tutorial, tutorial.CurrentStep, manager, null);
+                yield return Frames(2);
+            }
+            Check("주택 단계까지 진행", tutorial.CurrentStep?.stepId == "guide_house", tutorial.CurrentStep?.stepId);
+            int savedStep = tutorial.CurrentStepIndex;
+            var savedFinished = tutorial.GetSaveState().triggeredStepIds.OrderBy(s => s).ToList();
+            int roadsBefore = GameLoopManager.Instance.PlacedBuildings.Count(b => b != null && b.Data.IsRoad);
+            Check("튜토리얼 중에도 저장됨 (ESC 메뉴와 같은 SaveGame)", InfraTown.Save.SaveSystem.SaveGame(4), InfraTown.Save.SaveSystem.LastError);
+            var tutorialSave = InfraTown.Save.SaveSystem.LoadData(4)?.tutorial;
+            Check("저장 파일에 튜토리얼 진행도가 들어감", tutorialSave != null && tutorialSave.active && tutorialSave.currentStep == savedStep,
+                tutorialSave == null ? "없음" : $"진행 {tutorialSave.active}, 단계 {tutorialSave.currentStep}, 마친 단계 {string.Join(",", tutorialSave.triggeredStepIds)}");
+
+            yield return ReloadFromSave("튜토리얼 중간 저장 불러오기", () => InfraTown.Save.SaveSystem.ContinueGame(4), InfraTown.Save.SaveSystem.LoadData(4));
+            yield return Frames(3);
+            dlg.OnLineShown -= onLine; dlg.OnLineShown -= NoOpLine;
+            dlg = Dlg.DialogueEventManager.Instance;
+            dlg.OnLineShown += onLine; dlg.OnLineShown += NoOpLine;
+            tutorial = Dlg.TutorialDialogues.Instance;
+            manager = BuildingManager.Instance;
+            manager.RequireRoadAccess = true;
+            Check("불러오면 튜토리얼이 처음부터가 아니라 저장한 단계부터", tutorial != null && tutorial.IsActive && tutorial.CurrentStepIndex == savedStep,
+                tutorial == null ? "튜토리얼 없음" : $"단계 {tutorial.CurrentStepIndex}({tutorial.CurrentStep?.stepId}) — 저장 때 {savedStep}");
+            Check("마친 단계 기록도 그대로", tutorial != null && tutorial.GetSaveState().triggeredStepIds.OrderBy(s => s).SequenceEqual(savedFinished),
+                tutorial == null ? "" : string.Join(",", tutorial.GetSaveState().triggeredStepIds));
+            Check("튜토리얼에서 깐 도로도 그대로", GameLoopManager.Instance.PlacedBuildings.Count(b => b != null && b.Data.IsRoad) == roadsBefore);
+            Check("불러온 뒤에도 튜토리얼 동안 시간 정지", TimeManager.Instance.IsEventPaused);
+            Check("오프닝·인사가 다시 나오지 않음", dlg.CurrentDialogue == null || dlg.CurrentDialogue.dialogueId == "tutorial_guide_house",
+                dlg.CurrentDialogue?.dialogueId ?? "대화 없음");
+            if (tutorial == null || !tutorial.IsActive) { dlg.OnLineShown -= onLine; dlg.OnLineShown -= NoOpLine; yield break; }
             var finished = new List<string>();
             System.Action<Dlg.TutorialStep> onFinished = s => finished.Add(s.stepId);
             tutorial.OnStepFinished += onFinished;

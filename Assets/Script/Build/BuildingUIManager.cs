@@ -492,7 +492,8 @@ namespace InfraTown.UI
         {
             if (_selectedBuilding != null) //[cite: 18]
             {
-                Destroy(_selectedBuilding.gameObject);
+                // 기능 코드의 철거 (2026-12-03, 사용자 2회 확인): 철거 기간(1~3주)·공사 중 즉시 취소·게임 오버 뒤 철거 금지
+                _selectedBuilding.TryDemolish();
                 _selectedBuilding = null;
             }
             CloseAllUI(); //[cite: 18]

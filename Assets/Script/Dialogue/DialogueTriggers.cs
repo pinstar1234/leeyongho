@@ -214,7 +214,7 @@ namespace InfraTown.EventSystem
                 _outcome.OnGameEnded -= HandleGameEnded;
             }
             if (_time != null) _time.OnDateChanged -= HandleDateChanged;
-            if (_buildings != null) _buildings.OnBuildingPlaced -= HandleBuildingPlaced;
+            if (_buildings != null) BuildingInstance.OnConstructionCompleted -= HandleBuildingPlaced;
         }
 
         private void TrySubscribe()
@@ -242,7 +242,8 @@ namespace InfraTown.EventSystem
             if (_buildings == null && BuildingManager.Instance != null)
             {
                 _buildings = BuildingManager.Instance;
-                _buildings.OnBuildingPlaced += HandleBuildingPlaced;
+                // 필수 시설 첫 설치 대사는 공사가 끝났을 때 (2026-12-03 공사 기간 — 기간 0이면 설치하자마자)
+                BuildingInstance.OnConstructionCompleted += HandleBuildingPlaced;
             }
 
             if (_population == null && PopulationManager.Instance != null)

@@ -52,6 +52,7 @@ namespace InfraTown.Testing
             // 자동 저장(1주마다)이 플레이어의 실제 세이브 폴더를 덮어쓰지 않도록 테스트 폴더로
             SaveSystem.FolderOverrideForTests = Path.Combine(Application.temporaryCachePath, $"BuildTestSaves_{runner._seed}");
             InfraTown.EventSystem.TutorialDialogues.SkipForAutomatedTests = true; // 튜토리얼(시간 정지·건물 잠금, 2026-11-26)은 시나리오를 막으므로 건너뜀
+            BuildingManager.SkipDurationsForAutomatedTests = true; // 공사·철거 기간(2026-12-03)은 Build_ConstructionDurations에서만 확인
         }
 
         private static string Arg(string[] args, string name)
@@ -101,6 +102,7 @@ namespace InfraTown.Testing
                 ("Build_DemolishFreesCells", Build_DemolishFreesCells),
                 ("Build_DragPlacement", Build_DragPlacement),
                 ("Build_RoadVariantR", Build_RoadVariantR),
+                ("Build_ConstructionDurations", Build_ConstructionDurations),
                 ("Pop_WeeklyInflow", Pop_WeeklyInflow),
                 ("Pop_UnlocksAllTiersAt300", Pop_UnlocksAllTiersAt300),
                 ("Satisfaction_MiddleVillage84", Satisfaction_MiddleVillage84),
@@ -646,6 +648,67 @@ namespace InfraTown.Testing
                 Demolish(b);
             yield return Frames(1);
             Expect(PopulationManager.Instance.MaxPopulationCapacity == capacityBefore, "정리 뒤 수용 인구가 돌아오지 않음");
+        }
+
+        /// <summary>
+        /// 공사·철거 기간 (사용자 기획 2026-12-03, 기획서 3장): 실제 건물 데이터(주택 공사 2주·철거 1주, 병원 공사 8주)로
+        /// 공사 중에는 수용 인구에 안 들어가고 주가 지나면 완공, 철거를 시작하면 바로 빠지고 칸은 끝날 때까지 차지,
+        /// 공사 중 철거는 즉시 취소, 필수 대형 공사 중 배드엔딩 유예
+        /// </summary>
+        private IEnumerator Build_ConstructionDurations()
+        {
+            BuildingManager.SkipDurationsForAutomatedTests = false;
+            EconomyManager.Instance.AddMoney(1_000_000);
+            var created = new List<BuildingInstance>();
+            try
+            {
+                var house = Data("house");
+                int capacityBefore = PopulationManager.Instance.MaxPopulationCapacity;
+                var h = PlaceWithRoad("house", 52, 30, 0f, created);
+                if (!Expect(h != null, $"주택 설치 실패: {Buildings.LastPlacementError}")) yield break;
+                created.Add(h);
+                Expect(h.IsUnderConstruction && h.WeeksRemaining == house.constructionWeeks && house.constructionWeeks > 0,
+                    $"주택이 공사 중으로 시작하지 않음 ({h.Phase}, 남은 {h.WeeksRemaining}주, 데이터 {house.constructionWeeks}주)");
+                Expect(PopulationManager.Instance.MaxPopulationCapacity == capacityBefore, "공사 중인 주택이 수용 인구에 들어감");
+
+                AdvanceWeeks(house.constructionWeeks);
+                yield return Frames(1);
+                Expect(h.IsOperational, $"{house.constructionWeeks}주 뒤에도 완공 안 됨 ({h.Phase}, 남은 {h.WeeksRemaining}주)");
+                Expect(PopulationManager.Instance.MaxPopulationCapacity == capacityBefore + house.housingCapacity, "완공된 주택이 수용 인구에 안 들어감");
+
+                Expect(h.TryDemolish() && h.IsDemolishing, $"철거가 시작되지 않음 ({h.Phase})");
+                Expect(PopulationManager.Instance.MaxPopulationCapacity == capacityBefore, "철거를 시작했는데 수용 인구에서 안 빠짐");
+                Expect(Buildings.GetBuildingAt(new Vector2Int(52, 30)) == h, "철거 중인데 칸이 비었음");
+                AdvanceWeeks(house.demolitionWeeks);
+                yield return Frames(1);
+                Expect(Buildings.GetBuildingAt(new Vector2Int(52, 30)) == null, $"철거 {house.demolitionWeeks}주 뒤에도 칸이 남음");
+
+                // 병원은 인구 300에 해금 — 다른 검사(인구)에 영향이 없도록 테스트 중에만 해금 인구 0인 복사본으로
+                var hospitalData = UnityEngine.Object.Instantiate(Data("hospital"));
+                hospitalData.requiredPopulation = 0;
+                var road = Place("road", 48, 33);
+                if (road != null) created.Add(road);
+                int money = EconomyManager.Instance.CurrentMoney;
+                Buildings.SelectBuildingToBuild(hospitalData);
+                Buildings.TryPlaceArea(new Vector2Int(48, 34), new Vector2Int(48, 34));
+                Buildings.CancelBuildingMode();
+                var hospital = Buildings.GetBuildingAt(new Vector2Int(48, 34));
+                if (!Expect(hospital != null && hospital.Data == hospitalData, $"병원 설치 실패: {Buildings.LastPlacementError}")) yield break;
+                created.Add(hospital);
+                Expect(hospital.IsUnderConstruction && hospital.WeeksRemaining == hospitalData.constructionWeeks, $"병원 공사 기간 {hospital.WeeksRemaining}주 (데이터 {hospitalData.constructionWeeks}주)");
+                Expect(GameOutcomeManager.Instance.IsDefeatGraceActive, "필수 대형 공사 중인데 배드엔딩 유예가 없음");
+                int afterBuild = EconomyManager.Instance.CurrentMoney;
+                Expect(hospital.TryDemolish() && Buildings.GetBuildingAt(new Vector2Int(48, 34)) == null, "공사 중 철거가 즉시 취소되지 않음");
+                yield return Frames(1);
+                Expect(EconomyManager.Instance.CurrentMoney == afterBuild && afterBuild < money, "공사 취소에 환불이 있음");
+                Expect(!GameOutcomeManager.Instance.IsDefeatGraceActive, "공사를 취소했는데 유예가 남음");
+            }
+            finally
+            {
+                BuildingManager.SkipDurationsForAutomatedTests = true;
+                foreach (var b in created) if (b != null) Demolish(b);
+            }
+            yield return Frames(1);
         }
 
         /// <summary>
