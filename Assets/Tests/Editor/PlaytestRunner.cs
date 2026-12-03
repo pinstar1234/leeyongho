@@ -147,6 +147,11 @@ namespace InfraTown.Tests.Playtest
 
             // 대화창이 있는 씬(2Park 1 — 2026-11-26부터 DialogueTriggers 자동 추가)에서는 대사가 뜨면 시간이 멈추므로, 플레이어가 넘기듯 바로 넘김
             // (대사를 직접 확인하는 dialogue·tutorial 모드는 제외)
+            // 이름 입력창(팀원 1 TownFeatureUI, 2026-12-03 병합)이 있는 씬은 이름을 넣을 때까지 시간이 멈춤 → 플레이어가 입력하듯 넣음 (빌드 테스트와 같음)
+            var nameTriggers = UnityEngine.Object.FindObjectOfType<InfraTown.EventSystem.DialogueTriggers>();
+            if (nameTriggers != null && nameTriggers.IsWaitingForPlayerName && nameTriggers.SubmitPlayerName("민수", out _))
+                Note("이름 입력창이 시간을 멈추고 기다려서 '민수' 입력 (플레이어처럼)");
+
             if (AutoSkipDialogues)
             {
                 var dlg = InfraTown.EventSystem.DialogueEventManager.Instance;
@@ -472,12 +477,13 @@ namespace InfraTown.Tests.Playtest
             var service = ServiceAccessibilityManager.Instance;
 
             UiText(overview, "powerText", $"{power.CurrentUsedPower} / {power.CurrentAvailablePower} kW");
-            // 팀원 1(Jinyu234)이 문구를 바꿈: separateMetricLabels를 켜면 '한계 300명'·'최대 30,000 원' (콜론 없음)
+            // separateMetricLabels를 켜면 '한계 300명'·'최대 3 만 원' (콜론 없음)
             bool separate = TestWorld.GetField<bool>(overview, "separateMetricLabels");
             string colon = separate ? "" : ":";
             UiText(overview, "populationText", $"{pop.CurrentPopulation}명 / 한계{colon} {pop.MaxPopulationCapacity}명");
             UiText(overview, "satisfactionText", $"{Mathf.RoundToInt(sat.CurrentAverageSatisfaction)}%");
-            UiText(overview, "subsidyText", $"{eco.GetRequestedSubsidy():N0} 원 / 최대{colon} {eco.GetMaxEligibleSubsidy():N0} 원");
+            UiText(overview, "subsidyText",
+                $"{EconomyManager.FormatManWon(eco.GetRequestedSubsidy())} / 최대{colon} {EconomyManager.FormatManWon(eco.GetMaxEligibleSubsidy())}");
             UiText(overview, "patrolCountText", $"{service.DailyPolicePatrolCount} 회");
             UiText(overview, "hospitalTimeText", $"{service.HospitalAccessTime:F1} 분");
             UiText(overview, "fireStationTimeText", $"{service.FireStationAccessTime:F1} 분");
@@ -494,7 +500,7 @@ namespace InfraTown.Tests.Playtest
                 yield return Frames(1);
                 Check("슬라이더를 끝까지 올리면 신청 지원금 = 최대", eco.GetRequestedSubsidy() == eco.GetMaxEligibleSubsidy(),
                     $"{eco.GetRequestedSubsidy():N0}원");
-                UiText(overview, "subsidyText", $"{eco.GetRequestedSubsidy():N0} 원");
+                UiText(overview, "subsidyText", EconomyManager.FormatManWon(eco.GetRequestedSubsidy()));
             }
             else Note("subsidySlider 미연결");
 
@@ -514,7 +520,7 @@ namespace InfraTown.Tests.Playtest
                 Check("이번 달 보유 전력·잔액은 그대로 (다음 달부터 적용)",
                     power.CurrentAvailablePower == availableBefore && eco.CurrentMoney == moneyBefore,
                     $"보유 {power.CurrentAvailablePower} kW, 잔액 {eco.CurrentMoney:N0}");
-                UiText(overview, "powerPurchaseText", "800 kW (월 8,000 원)");
+                UiText(overview, "powerPurchaseText", "800 kW (월 0.8 만 원)");
 
                 powerSlider.value = 300; // 사용량(505kW)보다 적게 → 부족 경고
                 yield return Frames(1);
@@ -787,6 +793,8 @@ namespace InfraTown.Tests.Playtest
             ui.OnBuildingClicked(store);
             yield return Frames(1);
             ui.btnDemolish.onClick.Invoke();
+            yield return Frames(1);
+            if (PressDemolitionConfirm()) Note("철거 확인 창 → [철거하기] 누름");
             yield return Frames(2);
             Placed.Remove("store");
 
@@ -1152,6 +1160,20 @@ namespace InfraTown.Tests.Playtest
             for (int i = 0; i < n; i++) yield return null;
         }
 
+        /// <summary>
+        /// 철거 확인 창(팀원 1 DemolitionConfirmation, 씬에 연결돼 있을 때만)이 열려 있으면 [철거하기]를 실제 버튼으로 누른다.
+        /// 창이 없거나 닫혀 있으면 false.
+        /// </summary>
+        private static bool PressDemolitionConfirm()
+        {
+            if (!DemolitionConfirmation.IsOpen) return false;
+            var window = UnityEngine.Object.FindObjectOfType<DemolitionConfirmation>(true);
+            var button = window != null ? TestWorld.GetField<Button>(window, "demolishButton") : null;
+            if (button == null) return false;
+            button.onClick.Invoke();
+            return true;
+        }
+
         private static IEnumerator RealSeconds(float seconds)
         {
             double end = EditorApplication.timeSinceStartup + seconds;
@@ -1186,7 +1208,18 @@ namespace InfraTown.Tests.Playtest
             while (count < weeks && guard-- > 0) yield return null;
             TimeManager.Instance.OnDateChanged -= handler;
             RestoreSpeed();
-            if (count < weeks) Fail($"{weeks}주 대기", $"{count}주만 진행됨");
+            if (count < weeks) Fail($"{weeks}주 대기", $"{count}주만 진행됨 — {DescribeTimeState()}");
+        }
+
+        /// <summary>시간이 안 흐를 때 원인 파악용: 배속·timeScale·일시정지를 건 요청자</summary>
+        private static string DescribeTimeState()
+        {
+            var tm = TimeManager.Instance;
+            if (tm == null) return "TimeManager 없음";
+            var sources = TestWorld.GetField<HashSet<object>>(tm, "_pauseLockSources");
+            string who = sources == null || sources.Count == 0 ? "없음"
+                : string.Join(", ", sources.Select(s => s is UnityEngine.Object o && o != null ? $"{o.GetType().Name}({o.name})" : s?.GetType().Name ?? "null"));
+            return $"배속 {tm.CurrentSpeed}, timeScale {Time.timeScale}, 일시정지 요청 {who}";
         }
 
         private static IEnumerator WaitUntil(Func<bool> condition, int maxWeeks, string label)

@@ -31,7 +31,8 @@ namespace InfraTown.CameraSystem
 
         private void Update()
         {
-            if (InfraTown.UI.GamePauseMenu.IsOpen || InfraTown.UI.ConstructionHelpWindow.IsOpen) return;
+            if (InfraTown.UI.GamePauseMenu.IsOpen || InfraTown.UI.GamePauseMenu.IsTownModalOpen ||
+                InfraTown.UI.ConstructionHelpWindow.IsOpen) return;
             HandleHeightZoom();
             HandleEdgeMovement();
         }

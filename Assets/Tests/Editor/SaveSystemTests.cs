@@ -313,6 +313,49 @@ namespace InfraTown.Tests
         }
 
         [Test]
+        public void 저장_파일이_잠깐_잠겨_있으면_기다렸다가_덮어쓴다()
+        {
+            // 2026-12-03: 백신·검색 색인이 방금 쓴 저장 파일을 잠깐 열고 있으면 교체가 실패하던 문제
+            var m = NewScene();
+            MakeProgress(m);
+            Assert.IsTrue(SaveSystem.SaveGame());
+            m.economy.AddMoney(1);
+
+            var locker = new FileStream(SaveSystem.GetSavePath(), FileMode.Open, FileAccess.Read, FileShare.Read);
+            var release = System.Threading.Tasks.Task.Run(() =>
+            {
+                System.Threading.Thread.Sleep(SaveSystem.ReplaceRetryDelayMs * 2);
+                locker.Dispose();
+            });
+            bool saved = SaveSystem.SaveGame();
+            release.Wait();
+
+            Assert.IsTrue(saved, SaveSystem.LastError);
+            Assert.AreEqual(123457, SaveSystem.LoadData().economy.money);
+            Assert.IsFalse(File.Exists(SaveSystem.GetSavePath() + ".tmp"));
+        }
+
+        [Test]
+        public void 저장_파일이_계속_잠겨_있으면_실패하고_원래_저장은_남는다()
+        {
+            var m = NewScene();
+            MakeProgress(m);
+            Assert.IsTrue(SaveSystem.SaveGame());
+            m.economy.AddMoney(1);
+
+            bool saved;
+            using (new FileStream(SaveSystem.GetSavePath(), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("저장하지 못했어요"));
+                saved = SaveSystem.SaveGame();
+            }
+
+            Assert.IsFalse(saved);
+            StringAssert.StartsWith("저장하지 못했어요", SaveSystem.LastError);
+            Assert.AreEqual(123456, SaveSystem.LoadData().economy.money, "원래 저장은 그대로");
+        }
+
+        [Test]
         public void 두번_저장하면_덮어쓰고_지울_수_있다()
         {
             var m = NewScene();

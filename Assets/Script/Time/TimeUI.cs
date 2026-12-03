@@ -12,6 +12,7 @@ namespace InfraTown.TimeSystem
         [SerializeField] private TextMeshProUGUI yearText;
         [SerializeField] private TextMeshProUGUI seasonText;
         [SerializeField] private Image[] weekIndicators;
+        [SerializeField] private Image weekProgressFill;
 
         private static readonly Color CurrentWeekColor = new Color32(89, 112, 82, 255);
         private static readonly Color PastWeekColor = new Color32(150, 170, 131, 255);
@@ -60,6 +61,8 @@ namespace InfraTown.TimeSystem
         private void LateUpdate()
         {
             UpdateWeekSkipButton();
+            if (weekProgressFill != null)
+                weekProgressFill.fillAmount = TimeManager.Instance != null ? TimeManager.Instance.WeekProgress : 0f;
         }
 
         private void UpdateWeekSkipButton()

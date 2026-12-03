@@ -35,6 +35,8 @@ public class MainMenuManager : MonoBehaviour
             settingsButton == null || exitButton == null) return;
 
         _buttons = new[] { startButton, continueButton, loadButton, settingsButton, exitButton };
+        foreach (var button in _buttons)
+            UiAccessibility.Attach((RectTransform)button.transform);
         continueButton.interactable = SaveSystem.HasResume();
         if (continueLabel != null && !continueButton.interactable)
             continueLabel.color = new Color32(197, 204, 189, 255);

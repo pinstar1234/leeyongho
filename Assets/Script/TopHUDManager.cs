@@ -105,7 +105,7 @@ namespace InfraTown.UI
                 _displayedMoney = EconomyManager.Instance.CurrentMoney;
                 if (moneyText != null)
                 {
-                    moneyText.text = $"{_displayedMoney:N0} 원";
+                    moneyText.text = EconomyManager.FormatManWon(_displayedMoney);
                 }
             }
 
@@ -136,7 +136,7 @@ namespace InfraTown.UI
             _moneyCountTween = DOVirtual.Int(startValue, currentBalance, 0.35f, value =>
             {
                 _displayedMoney = value;
-                moneyText.text = $"{_displayedMoney:N0} 원";
+                moneyText.text = EconomyManager.FormatManWon(_displayedMoney);
             }).SetEase(Ease.OutCubic).SetUpdate(true);
 
             if (moneyContainer != null && changeAmount != 0)

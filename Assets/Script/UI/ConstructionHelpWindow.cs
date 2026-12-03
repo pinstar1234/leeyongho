@@ -86,6 +86,7 @@ namespace InfraTown.UI
 
         private static bool CanOpen() =>
             !GamePauseMenu.IsOpen &&
+            !DemolitionConfirmation.IsOpen &&
             TimeManager.Instance?.IsSkipping != true &&
             DialogueEventManager.Instance?.BlocksWorldInput != true &&
             CutsceneManager.Instance?.IsPlaying != true;

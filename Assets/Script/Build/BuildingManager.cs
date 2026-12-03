@@ -570,9 +570,10 @@ namespace InfraTown.Building
             OnBuildingPlaced?.Invoke(instance);
             if (instance.IsOperational) BuildingInstance.RaiseConstructionCompleted(instance); // 공사 기간 0 (인프라·튜토리얼 중) → 바로 완공
 
-            ToastUIManager.Instance?.ShowToast(instance.IsUnderConstruction
-                ? $"'{placedData.buildingName}' 공사 시작! ({instance.WeeksRemaining}주 뒤 완공)"
-                : $"✅ '{placedData.buildingName}' 건설 완료!", false);
+            if (instance.IsUnderConstruction)
+                ToastUIManager.Instance?.ShowToast($"'{placedData.buildingName}' 공사 시작! ({instance.WeeksRemaining}주 뒤 완공)", false);
+            else
+                ToastUIManager.Instance?.ShowConstructionComplete(placedData.buildingName);
             if (singlePlacement) CancelBuildingMode();
         }
 
@@ -584,7 +585,7 @@ namespace InfraTown.Building
 
             // 화면 안내 (Jinyu12의 토스트 문구, 자금 부족은 필요 금액까지)
             string toast = reason == MoneyShortPlacementError
-                ? $"💰 건설 자금이 부족합니다! (필요 자금: {data.constructionCost:N0}원)"
+                ? $"💰 건설 자금이 부족합니다! (필요 자금: {EconomyManager.FormatManWon(data.constructionCost)})"
                 : $"⚠️ {reason}";
             ToastUIManager.Instance?.ShowToast(toast);
         }
@@ -697,10 +698,18 @@ namespace InfraTown.Building
 
             // 화면 안내는 한 번만
             int buildWeeks = GetConstructionWeeks(data);
-            string toast = failed == 0 ? (buildWeeks > 0 ? $"'{data.buildingName}' {placed}개 공사 시작! ({buildWeeks}주 뒤 완공)" : $"'{data.buildingName}' {placed}개 건설 완료!")
-                : placed == 0 ? (firstReason == MoneyShortPlacementError ? $"건설 자금이 부족합니다! (1개당 {data.constructionCost:N0}원)" : firstReason)
-                : $"'{data.buildingName}' {placed}개 건설, {failed}개는 지을 수 없습니다. ({firstReason})";
-            ToastUIManager.Instance?.ShowToast(toast, failed > 0);
+            if (failed == 0 && buildWeeks > 0)
+                ToastUIManager.Instance?.ShowToast($"'{data.buildingName}' {placed}개 공사 시작! ({buildWeeks}주 뒤 완공)", false);
+            else if (failed == 0)
+                ToastUIManager.Instance?.ShowConstructionComplete(data.buildingName, placed,
+                    data.category == BuildingType.Housing ? "채" : "개");
+            else
+            {
+                string toast = placed == 0
+                    ? (firstReason == MoneyShortPlacementError ? $"건설 자금이 부족합니다! (1개당 {EconomyManager.FormatManWon(data.constructionCost)})" : firstReason)
+                    : $"'{data.buildingName}' {placed}개 건설, {failed}개는 지을 수 없습니다. ({firstReason})";
+                ToastUIManager.Instance?.ShowToast(toast);
+            }
 
             OnAreaPlaced?.Invoke(placed, failed);
             if (singlePlacement && placed > 0) CancelBuildingMode();
