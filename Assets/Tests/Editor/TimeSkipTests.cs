@@ -72,8 +72,11 @@ namespace InfraTown.Tests
                 Assert.IsTrue(PointerGuard.IsPointerOverUI());
                 Assert.IsFalse(_time.CanSkip);
 
-                TestWorld.GetField<Button>(help, "dragButton").onClick.Invoke();
-                Assert.AreEqual("연속건축", TestWorld.GetField<TMP_Text>(help, "title").text);
+                var tabs = TestWorld.GetField<Button[]>(help, "groupButtons");
+                var topics = TestWorld.GetField<Button[][]>(help, "topicButtons");
+                var title = TestWorld.GetField<TMP_Text>(help, "title");
+                topics[0][1].onClick.Invoke();
+                Assert.AreEqual("연속건축", title.text);
                 StringAssert.Contains("드래그", TestWorld.GetField<TMP_Text>(help, "instructions").text);
                 var playback = TestWorld.GetField<Button>(help, "playbackButton");
                 playback.onClick.Invoke();
@@ -81,6 +84,46 @@ namespace InfraTown.Tests
                 playback.onClick.Invoke();
                 Assert.AreEqual("일시정지", playback.GetComponentInChildren<TMP_Text>().text);
 
+                topics[0][2].onClick.Invoke();
+                Assert.AreEqual("철거", title.text);
+                StringAssert.Contains("철거하기", TestWorld.GetField<TMP_Text>(help, "instructions").text);
+                Assert.IsTrue(playback.gameObject.activeInHierarchy);
+                var caption = demoGraphic.transform.Find("Demolition Step").GetComponentInChildren<TMP_Text>();
+                Assert.AreEqual("건물 선택", caption.text);
+                Assert.IsTrue(caption.gameObject.activeInHierarchy);
+                TestWorld.SetField(demoGraphic, "elapsed", 1.5f);
+                TestWorld.Invoke(demoGraphic, "UpdateDemolitionCaption");
+                Assert.AreEqual("철거하기", caption.text);
+                TestWorld.SetField(demoGraphic, "elapsed", 5f);
+                TestWorld.Invoke(demoGraphic, "UpdateDemolitionCaption");
+                Assert.AreEqual("철거 완료", caption.text);
+
+                var expectedTopics = new[]
+                {
+                    new[] { "인구수", "만족도", "계절", "엔딩" },
+                    new[] { "전력", "가스", "자금", "전체현황 슬라이더", "시간 조작" }
+                };
+                var sectionTexts = TestWorld.GetField<TextMeshProUGUI[]>(help, "sectionTexts");
+                for (int group = 1; group <= expectedTopics.Length; group++)
+                {
+                    tabs[group].onClick.Invoke();
+                    var names = expectedTopics[group - 1];
+                    for (int item = 0; item < names.Length; item++)
+                    {
+                        var button = topics[group][item];
+                        Assert.IsTrue(button.gameObject.activeInHierarchy);
+                        button.onClick.Invoke();
+                        Assert.AreEqual(names[item], title.text);
+                        Assert.IsFalse(playback.gameObject.activeInHierarchy);
+                        foreach (var text in sectionTexts)
+                            Assert.IsNotEmpty(text.text);
+                    }
+                }
+
+                tabs[0].onClick.Invoke();
+                Assert.AreEqual("건축", title.text);
+                Assert.IsTrue(playback.gameObject.activeInHierarchy);
+                Assert.IsFalse(caption.gameObject.activeInHierarchy);
                 Assert.IsTrue(ConstructionHelpWindow.TryCloseOpenWindow());
                 Assert.IsTrue(_time.CanSkip);
             }

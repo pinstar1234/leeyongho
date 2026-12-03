@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -7,7 +8,11 @@ namespace InfraTown.UI
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class ConstructionHelpDemo : MaskableGraphic
     {
-        private const float Duration = 4.6f;
+        private const float BuildDuration = 4.6f;
+        private const float DemolitionDuration = 6f;
+        private const float SelectTime = 1f;
+        private const float ConfirmTime = 2.3f;
+        private const float DemolishedTime = 4.5f;
         private const float PlacementTime = 2.6f;
         private const float YardWidth = 760f;
         private const float YardHeight = 330f;
@@ -18,15 +23,19 @@ namespace InfraTown.UI
         private const float RoadTop = 124f;
         private const int FirstPlacementColumn = 1;
         private float elapsed;
-        private bool continuous;
+        private HelpDemo mode;
 
         internal bool Playing { get; set; }
+        internal TMP_Text DemolitionCaption { private get; set; }
+        private float Duration => mode == HelpDemo.Demolition ? DemolitionDuration : BuildDuration;
 
-        internal void Restart(bool drag)
+        internal void Restart(HelpDemo demo)
         {
-            continuous = drag;
+            mode = demo;
             elapsed = 0f;
             Playing = true;
+            DemolitionCaption.gameObject.SetActive(mode == HelpDemo.Demolition);
+            if (mode == HelpDemo.Demolition) UpdateDemolitionCaption();
             SetVerticesDirty();
         }
 
@@ -34,6 +43,7 @@ namespace InfraTown.UI
         {
             if (!Playing) return;
             elapsed = Mathf.Repeat(elapsed + Time.unscaledDeltaTime, Duration);
+            if (mode == HelpDemo.Demolition) UpdateDemolitionCaption();
             SetVerticesDirty();
         }
 
@@ -57,6 +67,19 @@ namespace InfraTown.UI
                 art.Box(x, 91, 28, 2, new Color32(220, 198, 147, 255));
             House(art, FirstPlacementColumn - 1, false);
 
+            if (mode == HelpDemo.Demolition) DrawDemolition(art);
+            else DrawConstruction(art);
+
+            art.Box(0, 0, YardWidth, 54, new Color32(32, 43, 26, 235));
+            art.Box(164, 25, 552, 4, new Color32(174, 177, 127, 255));
+            art.Box(164, 25, 552 * (elapsed / Duration), 4, new Color32(248, 223, 158, 255));
+            for (int i = 0; i <= 2; i++)
+                art.Disc(new Vector2(164 + i * 276, 27), 5f, new Color32(248, 223, 158, 255));
+        }
+
+        private void DrawConstruction(HelpIllustration art)
+        {
+            bool continuous = mode == HelpDemo.Drag;
             int count = continuous ? 4 : 1;
             float movement = Mathf.InverseLerp(.55f, 2.25f, elapsed);
             int shown = 1 + Mathf.RoundToInt(movement * (count - 1));
@@ -73,12 +96,66 @@ namespace InfraTown.UI
                 art.Disc(start, 5f, Color.white);
             }
             Cursor(art, cursor.x, placed ? RoadTop : cursor.y);
+        }
 
-            art.Box(0, 0, YardWidth, 54, new Color32(32, 43, 26, 235));
-            art.Box(164, 25, 552, 4, new Color32(174, 177, 127, 255));
-            art.Box(164, 25, 552 * (elapsed / Duration), 4, new Color32(248, 223, 158, 255));
-            for (int i = 0; i <= 2; i++)
-                art.Disc(new Vector2(164 + i * 276, 27), 5f, new Color32(248, 223, 158, 255));
+        private void UpdateDemolitionCaption()
+        {
+            DemolitionCaption.text = elapsed < SelectTime ? "건물 선택"
+                : elapsed < ConfirmTime ? "철거하기"
+                : elapsed < DemolishedTime ? "철거 진행 중"
+                : "철거 완료";
+        }
+
+        private void DrawDemolition(HelpIllustration art)
+        {
+            const int column = 2;
+            Vector2 tileCenter = TilePoint(column + .5f, .5f);
+            bool confirming = elapsed >= SelectTime && elapsed < ConfirmTime;
+            bool demolishing = elapsed >= ConfirmTime && elapsed < DemolishedTime;
+            var waitingColor = new Color32(249, 211, 111, 255);
+            var red = new Color32(222, 116, 83, 255);
+            if (confirming || demolishing)
+                OutlineTile(art, column, confirming ? red : waitingColor);
+
+            if (elapsed < DemolishedTime)
+            {
+                House(art, column, false);
+                if (demolishing)
+                {
+                    float progress = Mathf.InverseLerp(ConfirmTime, DemolishedTime, elapsed);
+                    art.Box(tileCenter.x - 48, 247, 96, 11, new Color32(69, 50, 29, 255));
+                    art.Box(tileCenter.x - 46, 249, 92 * progress, 7, waitingColor);
+                }
+            }
+            else
+            {
+                float fade = 1f - Mathf.InverseLerp(DemolishedTime, DemolitionDuration, elapsed);
+                OutlineTile(art, column, new Color(1f, .91f, .62f, fade));
+            }
+
+            var frameColor = confirming ? new Color32(133, 52, 37, 255) : new Color32(48, 60, 40, 255);
+            art.Box(516, 244, 222, 45, new Color32(221, 192, 128, 255));
+            art.Box(519, 247, 216, 39, frameColor);
+            if (elapsed < ConfirmTime)
+            {
+                var target = tileCenter + new Vector2(-6f, 35f);
+                Vector2 cursor = confirming
+                    ? Vector2.Lerp(target, new Vector2(650f, 257f), Mathf.InverseLerp(SelectTime, ConfirmTime - .3f, elapsed))
+                    : Vector2.Lerp(new Vector2(220f, 124f), target, Mathf.InverseLerp(0f, SelectTime - .15f, elapsed));
+                Cursor(art, cursor.x, cursor.y);
+            }
+        }
+
+        private static void OutlineTile(HelpIllustration art, int column, Color color)
+        {
+            Vector2 frontLeft = TilePoint(column, 0f);
+            Vector2 frontRight = TilePoint(column + 1, 0f);
+            Vector2 backLeft = TilePoint(column, 1f);
+            Vector2 backRight = TilePoint(column + 1, 1f);
+            art.Line(frontLeft, frontRight, 3f, color);
+            art.Line(frontRight, backRight, 3f, color);
+            art.Line(backRight, backLeft, 3f, color);
+            art.Line(backLeft, frontLeft, 3f, color);
         }
 
         private static Vector2 TilePoint(float column, float row) =>

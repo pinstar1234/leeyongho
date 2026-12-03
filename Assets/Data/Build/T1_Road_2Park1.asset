@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97b82fe9a3c597e4397963b306ccadf4, type: 3}
+  m_Name: T1_Road_2Park1
+  m_EditorClassIdentifier: 
+  buildingID: road
+  buildingName: "\uB3C4\uB85C"
+  description: "\uAC74\uBB3C \uC5F0\uACB0"
+  requiredPopulation: 0
+  unlockTier: 1
+  easyDescription: "\uAE38 (\uBAA8\uB4E0 \uAC74\uBB3C \uC5F0\uACB0 \uD544\uC694)"
+  unlockMessage: "\uAE38 (\uBAA8\uB4E0 \uAC74\uBB3C \uC5F0\uACB0 \uD544\uC694)"
+  constructionWeeks: 0
+  demolitionWeeks: 0
+  sizeType: 0
+  category: 4
+  requiredPower: 0
+  maintenanceCost: 1
+  constructionCost: 50
+  housingCapacity: 0
+  satisfactionImpact: 0
+  satisfactionRadius: 3
+  powerSupplyRadius: 4
+  isPowerPole: 0
+  policePatrolCount: 0
+  fixedAccessTimeMinutes: 5
+  buildingPrefab: {fileID: 100000, guid: ba3c00471e934928ba2a31ed33c47230, type: 3}
+  previewPrefab: {fileID: 100000, guid: ba3c00471e934928ba2a31ed33c47230, type: 3}
+  buildingIcon: {fileID: 0}
+  variants:
+  - variantName: 직선
+    prefab: {fileID: 100000, guid: ba3c00471e934928ba2a31ed33c47230, type: 3}
+    previewPrefab: {fileID: 100000, guid: ba3c00471e934928ba2a31ed33c47230, type: 3}
+  - variantName: 곡선
+    prefab: {fileID: 100000, guid: f0f733ac25ba4eafb0a5a7f70f1ad1ae, type: 3}
+    previewPrefab: {fileID: 100000, guid: f0f733ac25ba4eafb0a5a7f70f1ad1ae, type: 3}
+  - variantName: T자
+    prefab: {fileID: 100000, guid: b6884d9198604f7386b13b462b5fcd92, type: 3}
+    previewPrefab: {fileID: 100000, guid: b6884d9198604f7386b13b462b5fcd92, type: 3}
+  - variantName: 십자
+    prefab: {fileID: 100000, guid: 150bed5ec3fe406f872d7105e6f3b322, type: 3}
+    previewPrefab: {fileID: 100000, guid: 150bed5ec3fe406f872d7105e6f3b322, type: 3}
+  - variantName: 막다른 길
+    prefab: {fileID: 100000, guid: ead2917372eb439f8ba9eca224009263, type: 3}
+    previewPrefab: {fileID: 100000, guid: ead2917372eb439f8ba9eca224009263, type: 3}

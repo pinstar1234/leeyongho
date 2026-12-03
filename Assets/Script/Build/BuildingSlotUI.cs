@@ -2,7 +2,6 @@
 using UnityEngine.UI;
 using TMPro;
 using InfraTown.Building;
-using InfraTown.Economy;
 using InfraTown.Population;
 
 namespace InfraTown.UI
@@ -92,7 +91,7 @@ namespace InfraTown.UI
             {
                 if (isUnlocked)
                 {
-                    lockInfoText.text = EconomyManager.FormatManWon(buildingData.constructionCost);
+                    lockInfoText.text = $"{buildingData.constructionCost:N0} 원";
                 }
                 else
                 {

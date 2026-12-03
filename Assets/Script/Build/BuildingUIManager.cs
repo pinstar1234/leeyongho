@@ -4,7 +4,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using InfraTown.Building;
-using InfraTown.Economy;
 using InfraTown.Satisfaction;
 using InfraTown.Services;
 using DG.Tweening;
@@ -477,14 +476,14 @@ namespace InfraTown.UI
             {
                 if (txtCategory != null) txtCategory.text = GetCategoryName(data.category);
                 if (txtPower != null) txtPower.text = $"{data.requiredPower} kW";
-                if (txtCost != null) txtCost.text = EconomyManager.FormatManWon(data.constructionCost);
-                txtMonthlyCost.text = EconomyManager.FormatManWon(data.maintenanceCost);
+                if (txtCost != null) txtCost.text = $"{data.constructionCost:N0} 원";
+                txtMonthlyCost.text = $"{data.maintenanceCost:N0} 원";
             }
             else
             {
                 if (txtCategory != null) txtCategory.text = $"<b>분류:</b> {GetCategoryName(data.category)}";
                 if (txtPower != null) txtPower.text = $"<b>전력 소비:</b> {data.requiredPower} kW";
-                if (txtCost != null) txtCost.text = $"<b>유지비:</b> {EconomyManager.FormatManWon(data.maintenanceCost)}/월\n<b>건설비:</b> {EconomyManager.FormatManWon(data.constructionCost)}";
+                if (txtCost != null) txtCost.text = $"<b>유지비:</b> {data.maintenanceCost:N0}원/월\n<b>건설비:</b> {data.constructionCost:N0}원";
             }
             if (txtDescription != null)
             {
