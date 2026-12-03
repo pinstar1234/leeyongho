@@ -369,6 +369,7 @@ namespace InfraTown.Save
                         y = b.OriginGridPos.y,
                         rotationY = b.RotationY,
                         variant = b.VariantIndex, // 도로 모양 등 (2026-11-26)
+                        phase = (int)b.Phase, weeksRemaining = b.WeeksRemaining, phaseTotalWeeks = b.PhaseTotalWeeks, // 공사·철거 (2026-12-03)
                     });
                 }
             }
@@ -831,8 +832,10 @@ namespace InfraTown.Save
                     foreach (var id in data.dialogue.playedCutsceneIds) cutscenes.MarkPlayed(id);
                 });
 
-                Step("대화 트리거", () => UnityEngine.Object.FindObjectOfType<DialogueTriggers>()?.ApplySaveState(data.dialogueTriggers));
-                Step("튜토리얼", () => TutorialDialogues.Instance?.ApplySaveState(data.tutorial));
+                // 대화 트리거·튜토리얼이 씬에 없고 실행 중에 붙는 씬(2Park 1 — GameLoopManager·DialogueTriggers의 Start가 붙임)에서는
+                // 불러오기가 그보다 먼저 적용될 수 있어 진행도가 버려지고 튜토리얼이 처음부터 시작됐음 (2026-12-03) → 여기서 먼저 붙이고 적용
+                Step("대화 트리거", () => EnsureStoryComponents(out var triggers, out _)?.ApplySaveState(data.dialogueTriggers));
+                Step("튜토리얼", () => { EnsureStoryComponents(out _, out var tutorial); tutorial?.ApplySaveState(data.tutorial); });
 
                 // 마지막에 날짜·배속 알림 (날짜를 세는 매니저는 위에서 이미 이 날짜로 맞춰 둬서 하루로 세지 않음)
                 Step("날짜 알림", () => time?.NotifyStateRestored());
@@ -855,6 +858,22 @@ namespace InfraTown.Save
             Debug.Log($"[SaveSystem] 불러오기 완료: {data.time?.year}년 {data.time?.month}월 {data.time?.week}주차, 건물 {data.buildings?.Count ?? 0}개");
             OnGameLoaded?.Invoke(data);
             return true;
+        }
+
+        /// <summary>
+        /// 불러오기 전에 대화 트리거·튜토리얼을 준비: 대화 관리자는 있는데 없으면 그 오브젝트에 붙임 (GameLoopManager·DialogueTriggers의 Start가
+        /// 나중에 붙이려 할 때는 이미 있으니 중복되지 않음). 대화 관리자가 없는 씬이면 그대로 (트리거 없이 저장된 대로)
+        /// </summary>
+        private static DialogueTriggers EnsureStoryComponents(out DialogueTriggers triggers, out TutorialDialogues tutorial)
+        {
+            triggers = UnityEngine.Object.FindObjectOfType<DialogueTriggers>();
+            var dialogue = DialogueEventManager.Instance;
+            if (triggers == null && dialogue != null && Application.isPlaying)
+                triggers = dialogue.gameObject.AddComponent<DialogueTriggers>();
+            tutorial = TutorialDialogues.Instance;
+            if (tutorial == null && triggers != null && Application.isPlaying)
+                tutorial = triggers.gameObject.AddComponent<TutorialDialogues>(); // Awake에서 Instance 설정
+            return triggers;
         }
 
         /// <summary>저장된 건물을 되살림. 되살리지 못한 건물 수를 돌려준다 (건물 목록에 없거나 자리가 겹침)</summary>
@@ -885,7 +904,11 @@ namespace InfraTown.Save
                 {
                     bool isRoad = data != null && data.IsRoad;
                     if ((pass == 0) != isRoad) continue;
-                    if (data == null || manager.RestoreBuilding(data, new Vector2Int(s.x, s.y), s.rotationY, s.variant) == null) missing++;
+                    var restored = data != null ? manager.RestoreBuilding(data, new Vector2Int(s.x, s.y), s.rotationY, s.variant) : null;
+                    if (restored == null) { missing++; continue; }
+                    // 공사·철거 중이던 건물은 남은 주 그대로 (2026-12-03) — 마을 재계산은 뒤의 '재계산' 단계에서
+                    if (s.phase == (int)BuildingPhase.UnderConstruction) restored.BeginConstruction(s.weeksRemaining, s.phaseTotalWeeks);
+                    else if (s.phase == (int)BuildingPhase.Demolishing && s.weeksRemaining > 0) restored.BeginDemolition(s.weeksRemaining, s.phaseTotalWeeks);
                 }
             }
             if (missing > 0) Debug.LogWarning($"[SaveSystem] 건물 {missing}개를 되살리지 못했어요 (건물 목록에 없거나 자리가 겹침).");

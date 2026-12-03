@@ -103,6 +103,9 @@ namespace InfraTown.Save
         public int x, y;
         public float rotationY;
         public int variant; // 모양 번호 (BuildingData.variants, 도로 모양 등 — 2026-11-26, 없던 저장 파일은 0 = 첫 모양)
+        public int phase;           // BuildingPhase (0 운영, 1 공사 중, 2 철거 중 — 2026-12-03, 없던 저장 파일은 0)
+        public int weeksRemaining;  // 공사·철거가 끝날 때까지 남은 주
+        public int phaseTotalWeeks; // 이번 공사·철거의 전체 주
     }
 
     [Serializable]

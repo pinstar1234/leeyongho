@@ -3,6 +3,14 @@ using System;
 
 namespace InfraTown.Building
 {
+    /// <summary>건물 상태 (사용자 기획 2026-12-03: 공사·철거 기간)</summary>
+    public enum BuildingPhase
+    {
+        Operating,
+        UnderConstruction,
+        Demolishing,
+    }
+
     public class BuildingInstance : MonoBehaviour
     {
         public BuildingData Data { get; private set; }
@@ -29,6 +37,140 @@ namespace InfraTown.Building
 
         /// <summary>설치한 모양 이름 (없으면 빈 문자열)</summary>
         public string VariantName => Data != null ? Data.GetVariantName(VariantIndex) : "";
+
+        // ───────────────── 공사·철거 기간 (사용자 기획 2026-12-03, 기획서 3장) ─────────────────
+        // 공사 중·철거 중에는 운영하지 않는다(수용 인구·전기·시설 효과·만족도·유지비에서 빠짐, GameLoopManager.OperationalBuildings).
+        // 남은 주는 매주(GameLoopManager 주간 틱) 1씩 줄고 0이 되면 완공 / 철거 끝.
+
+        /// <summary>운영 중 / 공사 중 / 철거 중</summary>
+        public BuildingPhase Phase { get; private set; } = BuildingPhase.Operating;
+
+        /// <summary>이번 공사·철거가 끝날 때까지 남은 주 (운영 중이면 0)</summary>
+        public int WeeksRemaining { get; private set; }
+
+        /// <summary>이번 공사·철거의 전체 주 수 (진행 막대용, 운영 중이면 0)</summary>
+        public int PhaseTotalWeeks { get; private set; }
+
+        /// <summary>공사·철거 진행률 0~1 (운영 중이면 1)</summary>
+        public float PhaseProgress => PhaseTotalWeeks <= 0 ? 1f : 1f - (float)WeeksRemaining / PhaseTotalWeeks;
+
+        /// <summary>운영 중인지 (공사·철거 중이 아님)</summary>
+        public bool IsOperational => Phase == BuildingPhase.Operating;
+        public bool IsUnderConstruction => Phase == BuildingPhase.UnderConstruction;
+        public bool IsDemolishing => Phase == BuildingPhase.Demolishing;
+
+        /// <summary>공사·철거가 시작되거나 끝나거나 한 주 진행됐을 때 (UI 진행 막대·연출용)</summary>
+        public static event Action<BuildingInstance> OnPhaseChanged;
+
+        /// <summary>공사가 끝나 운영을 시작함 (공사 기간이 0이면 설치하자마자) — 첫 설치 대사 등은 이것을 씀</summary>
+        public static event Action<BuildingInstance> OnConstructionCompleted;
+
+        // 임시 표시 (사용자 결정 2026-12-03: 모델·이펙트는 팀원 담당 — 머티리얼은 그대로 두고 색만 덮어씌움, 전봇대 정전 표시와 같은 방식)
+        private static readonly Color ConstructionTint = new Color(0.55f, 0.72f, 1f, 1f);
+        private static readonly Color DemolitionTint = new Color(1f, 0.5f, 0.45f, 1f);
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private MaterialPropertyBlock _phaseBlock;
+
+        /// <summary>필수 시설 중형·대형 공사는 배드엔딩 타이머 유예 (기획서 3장 '개선 기대감')</summary>
+        public bool GrantsDefeatGrace => Data != null && Data.category == BuildingType.Essential && Data.sizeType != BuildingSizeType.Small;
+
+        /// <summary>공사 시작 (BuildingManager가 설치할 때, 세이브 복원 때). weeks가 0 이하면 바로 운영</summary>
+        public void BeginConstruction(int weeks, int totalWeeks = 0)
+        {
+            if (weeks <= 0) { SetOperating(); return; }
+            Phase = BuildingPhase.UnderConstruction;
+            WeeksRemaining = weeks;
+            PhaseTotalWeeks = Mathf.Max(weeks, totalWeeks);
+            if (GrantsDefeatGrace) InfraTown.Core.GameOutcomeManager.Instance?.RequestDefeatGrace(this);
+            ApplyPhaseVisual();
+            OnPhaseChanged?.Invoke(this);
+        }
+
+        /// <summary>철거 시작 (세이브 복원 때 — 플레이어 철거는 TryDemolish)</summary>
+        public void BeginDemolition(int weeks, int totalWeeks = 0)
+        {
+            if (weeks <= 0) { DestroyBuilding(); return; }
+            ReleaseGrace();
+            Phase = BuildingPhase.Demolishing;
+            WeeksRemaining = weeks;
+            PhaseTotalWeeks = Mathf.Max(weeks, totalWeeks);
+            ApplyPhaseVisual();
+            OnPhaseChanged?.Invoke(this);
+        }
+
+        /// <summary>
+        /// 한 주 진행 (GameLoopManager 주간 틱). 운영 상태가 바뀌었으면(완공·철거 끝) true — 그때 마을을 다시 계산
+        /// </summary>
+        public bool AdvanceWeek()
+        {
+            if (Phase == BuildingPhase.Operating || WeeksRemaining <= 0) return false;
+            WeeksRemaining--;
+            if (WeeksRemaining > 0) { OnPhaseChanged?.Invoke(this); return false; }
+
+            if (Phase == BuildingPhase.UnderConstruction)
+            {
+                SetOperating();
+                OnConstructionCompleted?.Invoke(this);
+            }
+            else
+            {
+                Phase = BuildingPhase.Operating; // 철거 끝 → 사라짐
+                DestroyBuilding();
+            }
+            return true;
+        }
+
+        /// <summary>바로 운영 (공사 기간이 0인 건물, 테스트)</summary>
+        public void SetOperating()
+        {
+            bool changed = Phase != BuildingPhase.Operating || WeeksRemaining != 0;
+            ReleaseGrace();
+            Phase = BuildingPhase.Operating;
+            WeeksRemaining = 0;
+            PhaseTotalWeeks = 0;
+            ApplyPhaseVisual();
+            if (changed) OnPhaseChanged?.Invoke(this);
+        }
+
+        private void ReleaseGrace() => InfraTown.Core.GameOutcomeManager.Instance?.ReleaseDefeatGrace(this);
+
+        /// <summary>공사 기간 없이 바로 완공된 건물의 완공 알림 (BuildingManager가 설치 직후 부름)</summary>
+        internal static void RaiseConstructionCompleted(BuildingInstance building) => OnConstructionCompleted?.Invoke(building);
+
+        private void ApplyPhaseVisual()
+        {
+            if (_phaseBlock == null) _phaseBlock = new MaterialPropertyBlock();
+            Color? tint = Phase switch
+            {
+                BuildingPhase.UnderConstruction => ConstructionTint,
+                BuildingPhase.Demolishing => DemolitionTint,
+                _ => (Color?)null,
+            };
+            foreach (var rend in GetComponentsInChildren<Renderer>(true))
+            {
+                if (tint == null) { rend.SetPropertyBlock(null); continue; }
+                var mat = rend.sharedMaterial;
+                if (mat == null) continue;
+                _phaseBlock.Clear();
+                if (mat.HasProperty(BaseColorId)) _phaseBlock.SetColor(BaseColorId, mat.GetColor(BaseColorId) * tint.Value);
+                if (mat.HasProperty(ColorId)) _phaseBlock.SetColor(ColorId, mat.GetColor(ColorId) * tint.Value);
+                rend.SetPropertyBlock(_phaseBlock);
+            }
+        }
+
+        /// <summary>테스트용: 지금 공사·철거 색 표시 중인지</summary>
+        public bool IsShowingPhaseTint
+        {
+            get
+            {
+                var r = GetComponentInChildren<Renderer>(true);
+                if (r == null) return false;
+                var b = new MaterialPropertyBlock();
+                r.GetPropertyBlock(b);
+                return !b.isEmpty;
+            }
+        }
 
 
         private void OnMouseDown()
@@ -82,7 +224,19 @@ namespace InfraTown.Building
         public bool TryDemolish()
         {
             if (!CanDemolishNow) return false;
-            DestroyBuilding();
+            if (IsDemolishing) return true; // 이미 철거 중
+
+            // 공사 중이면 즉시 취소, 환불 없음 (사용자 결정 2026-12-03)
+            if (IsUnderConstruction) { DestroyBuilding(); return true; }
+
+            // 철거 기간 (사용자 기획 2026-12-03, 기획서 3장 — 소형 1·중형 2·대형 3주, 인프라·튜토리얼 중은 즉시)
+            int weeks = BuildingManager.Instance != null ? BuildingManager.Instance.GetDemolitionWeeks(Data) : 0;
+            if (weeks <= 0) { DestroyBuilding(); return true; }
+
+            // 철거를 시작하면 바로 기능 정지 (수용 인구·전기·시설 효과·유지비), 칸은 끝날 때까지 차지 (사용자 결정 2026-12-03)
+            BeginDemolition(weeks);
+            InfraTown.Core.GameLoopManager.Instance?.RecalculateAll();
+            BuildingManager.Instance?.NotifyDemolitionStarted(this);
             return true;
         }
 
@@ -98,7 +252,8 @@ namespace InfraTown.Building
                 return;
             }
             NotifyDestroyed();
-            Destroy(gameObject);
+            if (Application.isPlaying) Destroy(gameObject);
+            else DestroyImmediate(gameObject); // 에디터 테스트
         }
 
         // ─── 철거 알림 보장 ───
@@ -128,6 +283,7 @@ namespace InfraTown.Building
         {
             if (_destroyNotified || Data == null) return;
             _destroyNotified = true;
+            ReleaseGrace(); // 공사 중에 사라져도 배드엔딩 유예가 남지 않게
             OnBuildingDestroyed?.Invoke(this);
         }
     }

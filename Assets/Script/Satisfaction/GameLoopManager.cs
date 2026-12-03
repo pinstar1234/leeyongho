@@ -124,9 +124,10 @@ namespace InfraTown.Core
         /// </summary>
         public void RecalculateAll()
         {
-            PopulationManager.Instance?.RecalculateCapacity(_placedBuildings);
-            PowerManager.Instance?.RecalculatePowerUsage(_placedBuildings);
-            ServiceAccessibilityManager.Instance?.RecalculateServiceMetrics(_placedBuildings);
+            var operational = Operational();
+            PopulationManager.Instance?.RecalculateCapacity(operational);
+            PowerManager.Instance?.RecalculatePowerUsage(operational);
+            ServiceAccessibilityManager.Instance?.RecalculateServiceMetrics(operational);
             TriggerSatisfactionUpdate();
         }
 
@@ -134,15 +135,41 @@ namespace InfraTown.Core
         {
             if (SatisfactionManager.Instance != null)
             {
-                SatisfactionManager.Instance.RecalculateSatisfaction(_placedBuildings);
+                SatisfactionManager.Instance.RecalculateSatisfaction(Operational());
             }
         }
 
         private void HandlePowerDataChanged(int used, int available)
         {
             // 전봇대가 켜지고 꺼지면 시설 운영 여부(접근성)도 바뀌므로 접근성 → 만족도 순서로 다시 계산 (사용자 결정 2026-11-24)
-            ServiceAccessibilityManager.Instance?.RecalculateServiceMetrics(_placedBuildings);
+            ServiceAccessibilityManager.Instance?.RecalculateServiceMetrics(Operational());
             TriggerSatisfactionUpdate();
+        }
+
+        // ─── 공사·철거 기간 (사용자 기획 2026-12-03) ───
+
+        /// <summary>
+        /// 운영 중인 건물 (공사 중·철거 중 제외) — 수용 인구·전력·접근성·만족도·유지비는 이것으로 계산.
+        /// 칸 점유·세이브는 공사·철거 중인 건물도 포함하는 PlacedBuildings
+        /// </summary>
+        public IReadOnlyList<BuildingInstance> OperationalBuildings => Operational();
+
+        // 매번 새 목록 (재계산 중 이벤트로 다시 불려도 앞의 목록이 바뀌지 않게)
+        private List<BuildingInstance> Operational()
+        {
+            var list = new List<BuildingInstance>(_placedBuildings.Count);
+            foreach (var b in _placedBuildings)
+                if (b != null && b.IsOperational) list.Add(b);
+            return list;
+        }
+
+        /// <summary>공사·철거 중인 건물의 남은 주를 하나씩 줄임 (주간 틱 처음). 완공·철거 끝난 건물이 있으면 마을을 다시 계산</summary>
+        public void AdvanceBuildingPhases()
+        {
+            bool changed = false;
+            foreach (var b in new List<BuildingInstance>(_placedBuildings))
+                if (b != null && !b.IsOperational && b.AdvanceWeek()) changed = true;
+            if (changed) RecalculateAll(); // 철거 끝은 OnBuildingDestroyed에서도 다시 계산하지만, 완공은 여기서
         }
 
         private void HandleGasDataChanged(int used, int available)
@@ -156,7 +183,7 @@ namespace InfraTown.Core
         public int GetTotalMaintenanceCost()
         {
             int total = 0;
-            foreach (var building in _placedBuildings)
+            foreach (var building in Operational()) // 공사·철거 중인 건물은 유지비 없음 (사용자 결정 2026-12-03)
             {
                 if (building != null && building.Data != null)
                 {
@@ -171,6 +198,8 @@ namespace InfraTown.Core
         /// </summary>
         private void HandleWeeklyTick()
         {
+            AdvanceBuildingPhases(); // 이번 주에 완공·철거가 끝난 건물부터 반영
+
             float currentSatisfaction = SatisfactionManager.Instance != null
                 ? SatisfactionManager.Instance.CurrentAverageSatisfaction
                 : 70f;

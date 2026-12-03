@@ -84,6 +84,32 @@ namespace InfraTown.Building
         /// <summary>모양이 바뀔 때 (새 모양 번호, 모양 이름) — UI가 "도로 모양: 곡선" 같은 안내를 띄울 때</summary>
         public event Action<int, string> OnPreviewVariantChanged;
 
+        [Header("공사·철거 기간 (사용자 기획 2026-12-03, 기획서 3장)")]
+        [Tooltip("끄면 예전처럼 바로 완공·바로 철거. 기간 값은 건물 데이터의 constructionWeeks/demolitionWeeks (소형 2·중형 4·대형 8주 / 1·2·3주, 인프라 0)")]
+        [SerializeField] private bool useBuildDurations = true;
+
+        public bool UseBuildDurations { get => useBuildDurations; set => useBuildDurations = value; }
+
+        /// <summary>자동 플레이·빌드 테스트용: 켜면 공사·철거가 바로 끝남 (기간을 확인하는 검사는 잠시 끔)</summary>
+        public static bool SkipDurationsForAutomatedTests;
+
+        /// <summary>철거를 시작함 (기간이 있어 바로 사라지지 않을 때, 사라지는 건 OnBuildingDestroyed)</summary>
+        public event Action<BuildingInstance> OnDemolitionStarted;
+
+        /// <summary>
+        /// 이 건물의 공사 기간(주). 인프라·기간 끔·자동 테스트, 그리고 **튜토리얼 중**(사용자 결정 2026-12-03 — 설명 흐름과 맞게)은 0 = 바로 완공
+        /// </summary>
+        public int GetConstructionWeeks(BuildingData data) => DurationsActive && data != null ? Mathf.Max(0, data.constructionWeeks) : 0;
+
+        /// <summary>이 건물의 철거 기간(주). 조건은 공사 기간과 같음</summary>
+        public int GetDemolitionWeeks(BuildingData data) => DurationsActive && data != null ? Mathf.Max(0, data.demolitionWeeks) : 0;
+
+        private bool DurationsActive =>
+            useBuildDurations && !SkipDurationsForAutomatedTests &&
+            !(InfraTown.EventSystem.TutorialDialogues.Instance != null && InfraTown.EventSystem.TutorialDialogues.Instance.IsActive);
+
+        internal void NotifyDemolitionStarted(BuildingInstance building) => OnDemolitionStarted?.Invoke(building);
+
         /// <summary>건물이 설치됐을 때 (연출·효과용)</summary>
         public event Action<BuildingInstance> OnBuildingPlaced;
 
@@ -540,10 +566,13 @@ namespace InfraTown.Building
 
             LastPlacementError = null;
             var placedData = _selectedBuildingData;
-            BuildingInstance instance = SpawnBuilding(placedData, gridPos, CurrentRotationY, CurrentVariantIndex);
+            BuildingInstance instance = SpawnBuilding(placedData, gridPos, CurrentRotationY, CurrentVariantIndex, GetConstructionWeeks(placedData));
             OnBuildingPlaced?.Invoke(instance);
+            if (instance.IsOperational) BuildingInstance.RaiseConstructionCompleted(instance); // 공사 기간 0 (인프라·튜토리얼 중) → 바로 완공
 
-            ToastUIManager.Instance?.ShowToast($"✅ '{placedData.buildingName}' 건설 완료!", false);
+            ToastUIManager.Instance?.ShowToast(instance.IsUnderConstruction
+                ? $"'{placedData.buildingName}' 공사 시작! ({instance.WeeksRemaining}주 뒤 완공)"
+                : $"✅ '{placedData.buildingName}' 건설 완료!", false);
             if (singlePlacement) CancelBuildingMode();
         }
 
@@ -650,8 +679,9 @@ namespace InfraTown.Building
                 else if (economy != null && !economy.TrySpendMoney(data.constructionCost)) reason = MoneyShortPlacementError;
                 else
                 {
-                    BuildingInstance instance = SpawnBuilding(data, cell, CurrentRotationY, CurrentVariantIndex);
+                    BuildingInstance instance = SpawnBuilding(data, cell, CurrentRotationY, CurrentVariantIndex, GetConstructionWeeks(data));
                     OnBuildingPlaced?.Invoke(instance);
+                    if (instance.IsOperational) BuildingInstance.RaiseConstructionCompleted(instance);
                     placed++;
                     continue;
                 }
@@ -666,7 +696,8 @@ namespace InfraTown.Building
             Debug.Log($"[BuildingManager] 드래그 건설 '{data.buildingName}': {placed}개 지음, {failed}개 못 지음{(failed > 0 ? $" ({firstReason})" : "")}");
 
             // 화면 안내는 한 번만
-            string toast = failed == 0 ? $"'{data.buildingName}' {placed}개 건설 완료!"
+            int buildWeeks = GetConstructionWeeks(data);
+            string toast = failed == 0 ? (buildWeeks > 0 ? $"'{data.buildingName}' {placed}개 공사 시작! ({buildWeeks}주 뒤 완공)" : $"'{data.buildingName}' {placed}개 건설 완료!")
                 : placed == 0 ? (firstReason == MoneyShortPlacementError ? $"건설 자금이 부족합니다! (1개당 {data.constructionCost:N0}원)" : firstReason)
                 : $"'{data.buildingName}' {placed}개 건설, {failed}개는 지을 수 없습니다. ({firstReason})";
             ToastUIManager.Instance?.ShowToast(toast, failed > 0);
@@ -931,7 +962,7 @@ namespace InfraTown.Building
         /// <summary>
         /// 건물 생성 + 점유 칸 등록 + 게임 루프 등록 (설치와 세이브 복원이 같이 씀). 검사·비용·OnBuildingPlaced는 부르는 쪽에서
         /// </summary>
-        private BuildingInstance SpawnBuilding(BuildingData data, Vector2Int gridPos, float rotationY, int variant = 0)
+        private BuildingInstance SpawnBuilding(BuildingData data, Vector2Int gridPos, float rotationY, int variant = 0, int constructionWeeks = 0)
         {
             Vector2Int size = data.GridSize;
             Vector3 spawnPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y);
@@ -940,6 +971,7 @@ namespace InfraTown.Building
 
             BuildingInstance instance = buildingObj.AddComponent<BuildingInstance>();
             instance.Init(data, gridPos, rotationY, variant);
+            if (constructionWeeks > 0) instance.BeginConstruction(constructionWeeks); // 공사 중이면 아래 등록·재계산에서 운영 건물로 치지 않음 (2026-12-03)
 
             // 전신주 데이터면 전력 연결 컴포넌트 부착 (프리팹 수정 없이 동작)
             if (data.isPowerPole && !buildingObj.TryGetComponent<InfraTown.Power.UtilityPoleInstance>(out _))

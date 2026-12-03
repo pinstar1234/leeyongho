@@ -189,6 +189,7 @@ namespace InfraTown.Tests.Playtest
             // 단계식 튜토리얼(2026-11-26: 시간 정지·건물 잠금)은 다른 시나리오를 막으므로 건너뜀 — tutorial 모드만 실제로 진행
             bool tutorialMode = SessionState.GetString(ModeKey, "full") == "tutorial";
             InfraTown.EventSystem.TutorialDialogues.SkipForAutomatedTests = !tutorialMode;
+            InfraTown.Building.BuildingManager.SkipDurationsForAutomatedTests = true; // 공사·철거 기간(2026-12-03)은 시나리오의 즉시 배치를 막으므로 건너뜀 (기간 확인은 단위·빌드 테스트)
             AutoSkipDialogues = !tutorialMode && SessionState.GetString(ModeKey, "full") != "dialogue";
             if (!tutorialMode && InfraTown.EventSystem.TutorialDialogues.Instance != null && InfraTown.EventSystem.TutorialDialogues.Instance.IsActive)
                 InfraTown.EventSystem.TutorialDialogues.Instance.SkipTutorial();
