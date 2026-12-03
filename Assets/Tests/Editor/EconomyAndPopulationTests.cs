@@ -29,6 +29,17 @@ namespace InfraTown.Tests
         }
 
         [Test]
+        public void 만원_표시는_실제_결제액과_잔액을_같은_단위로_보여준다()
+        {
+            Assert.AreEqual("1 만 원", EconomyManager.FormatManWon(_economy.CurrentMoney));
+            Assert.AreEqual("0.05 만 원", EconomyManager.FormatManWon(500));
+            Assert.IsTrue(_economy.TrySpendMoney(500));
+            Assert.AreEqual(9500, _economy.CurrentMoney);
+            Assert.AreEqual("0.95 만 원", EconomyManager.FormatManWon(_economy.CurrentMoney));
+            Assert.AreEqual("0.0001 만 원", EconomyManager.FormatManWon(1));
+        }
+
+        [Test]
         public void 돈이_int_최댓값을_넘지_않고_음수로_바뀌지_않는다()
         {
             // 고친 저장 파일처럼 최댓값 근처에서 시작 (2026-11-26)
