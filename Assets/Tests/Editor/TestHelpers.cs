@@ -27,7 +27,8 @@ namespace InfraTown.Tests
             typeof(GameLoopManager), typeof(EconomyManager), typeof(PopulationManager),
             typeof(PowerManager), typeof(SatisfactionManager), typeof(ServiceAccessibilityManager),
             typeof(TimeManager), typeof(BuildingManager), typeof(GameOutcomeManager), typeof(InfraTown.Gas.GasManager), typeof(SettlementForecaster),
-            typeof(InfraTown.EventSystem.DialogueEventManager), typeof(InfraTown.EventSystem.CutsceneManager), typeof(InfraTown.EventSystem.TutorialDialogues)
+            typeof(InfraTown.EventSystem.DialogueEventManager), typeof(InfraTown.EventSystem.CutsceneManager), typeof(InfraTown.EventSystem.TutorialDialogues),
+            typeof(InfraTown.Building.BulkDemolitionManager), typeof(InfraTown.Grid.LightweightGridManager)
         };
 
         private readonly List<GameObject> _objects = new List<GameObject>();

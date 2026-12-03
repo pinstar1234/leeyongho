@@ -283,6 +283,9 @@ namespace InfraTown.Tests.Playtest
             Section("5. 철거 — 코드 경로와 UI [철거] 버튼");
             yield return DemolishCheck();
 
+            Section("5-1. 일괄 철거 — 철거 모드 버튼 → 클릭·드래그로 고르기 → 확인");
+            yield return BulkDemolishCheck();
+
             Section("6. 배드엔딩 (나쁨 12주 = 3달)");
             yield return DefeatCheck();
 
@@ -804,6 +807,108 @@ namespace InfraTown.Tests.Playtest
             Check("[UI 버튼] 유지비에서 편의점(120원) 빠짐", loop.GetTotalMaintenanceCost() == maintenanceBefore - Data("convenience_store").maintenanceCost,
                 $"{maintenanceBefore:N0} → {loop.GetTotalMaintenanceCost():N0}");
             Check("[UI 버튼] 같은 자리에 다시 건설", Place("convenience_store", 9, 2, "store") != null);
+        }
+
+        /// <summary>
+        /// 일괄 철거 (사용자 기획 2026-12-03): 실제 씬에서 자동으로 붙은 매니저·임시 UI를 실제 버튼(onClick)과 그리드 입력(드래그)으로 끝까지.
+        /// 이 시나리오는 공사·철거 기간을 건너뛰므로(SkipDurationsForAutomatedTests) 철거는 즉시 — 기간은 단위·빌드 테스트가 확인
+        /// </summary>
+        private static IEnumerator BulkDemolishCheck()
+        {
+            var bulk = BulkDemolitionManager.Instance;
+            Check("일괄 철거 매니저 자동 추가 (씬에 없으면 GameLoopManager가 붙임)", bulk != null);
+            if (bulk == null) yield break;
+            var overlay = bulk.GetComponent<BulkDemolitionOverlay>();
+            Check("임시 UI(버튼·띠·확인 창) 자동 추가", overlay != null);
+            if (overlay == null) yield break;
+            for (int i = 0; i < 10 && overlay.ModeButton == null; i++) yield return Frames(1);
+
+            var button = overlay.ModeButton;
+            Check("'철거' 모드 버튼이 있고 화면에 보임", button != null && button.gameObject.activeInHierarchy,
+                button == null ? "없음" : button.name);
+            if (button == null) yield break;
+            var infra = BuildingUIManager.Instance != null ? BuildingUIManager.Instance.InfrastructureButton : null;
+            if (infra != null && overlay.ModeButtonCreated)
+            {
+                var b = WorldRect((RectTransform)button.transform);
+                var r = WorldRect((RectTransform)infra.transform);
+                Check("철거 버튼은 인프라시설 버튼 오른쪽, 겹치지 않음", b.xMin >= r.xMax - 0.5f && Mathf.Abs(b.center.y - r.center.y) < 1f,
+                    $"인프라 {r}, 철거 {b}");
+                Check("철거 버튼 글자 '철거'", button.GetComponentInChildren<TMP_Text>(true)?.text == BulkDemolitionOverlay.ModeButtonLabel);
+            }
+
+            // 맵 가운데(카메라가 보는 곳)에 주택 4채 + 각각 아래 도로
+            var houses = new List<BuildingInstance>();
+            for (int x = 33; x <= 36; x++)
+            {
+                var h = PlaceWithRoad("house", x, 16, $"bulk_{x}");
+                if (h != null) houses.Add(h);
+            }
+            Check("일괄 철거할 주택 4채 설치", houses.Count == 4, $"{houses.Count}채");
+            int before = GameLoopManager.Instance.PlacedBuildings.Count;
+
+            button.onClick.Invoke();
+            yield return Frames(1);
+            Check("[철거] 버튼 → 철거 모드", bulk.IsActive);
+            Check("철거 모드 띠가 보임", overlay.Bar != null && overlay.Bar.gameObject.activeInHierarchy);
+            Check("아직 안 골랐으면 [철거하기]는 꺼짐", overlay.BarConfirmButton != null && !overlay.BarConfirmButton.interactable);
+
+            var grid = LightweightGridManager.Instance;
+            grid.BeginDrag(new Vector2Int(33, 16)); grid.EndDrag();          // 클릭 1채
+            grid.BeginDrag(new Vector2Int(34, 16)); grid.UpdateDrag(new Vector2Int(36, 16)); grid.EndDrag(); // 끌어서 3채
+            yield return Frames(1);
+            Check("클릭·드래그로 주택 4채 고름 (도로는 범위 밖)", bulk.SelectedCount == 4, $"{bulk.SelectedCount}개");
+            Check("고른 건물은 색으로 표시", houses.All(h => h != null && h.IsSelectedForDemolition && h.IsShowingPhaseTint));
+            Check("띠에 고른 수 표시", overlay.SelectionText != null && overlay.SelectionText.text.Contains("4개"), overlay.SelectionText?.text);
+            Check("고르면 [철거하기] 켜짐", overlay.BarConfirmButton.interactable);
+            ShotScreen("05b_bulk_demolish_select");
+
+            overlay.BarConfirmButton.onClick.Invoke();
+            yield return Frames(1);
+            Check("[철거하기] → 확인 창", overlay.IsConfirmOpen);
+            Check("확인 창 문구에 개수", overlay.ConfirmMessage != null && overlay.ConfirmMessage.text.Contains("4개"), overlay.ConfirmMessage?.text);
+            Check("확인 창이 떠 있는 동안 시간 정지", TimeManager.Instance.IsEventPaused);
+            ShotScreen("05c_bulk_demolish_confirm");
+
+            overlay.ConfirmKeepButton.onClick.Invoke();
+            yield return Frames(1);
+            Check("[유지하기] → 창만 닫히고 고른 것·모드는 그대로", !overlay.IsConfirmOpen && bulk.IsActive && bulk.SelectedCount == 4);
+            Check("창을 닫으면 시간 다시 흐름", !TimeManager.Instance.IsEventPaused);
+
+            overlay.BarConfirmButton.onClick.Invoke();
+            yield return Frames(1);
+            overlay.ConfirmDemolishButton.onClick.Invoke();
+            yield return Frames(2);
+            foreach (var key in Placed.Keys.Where(k => k.StartsWith("bulk_") && !k.EndsWith("_road")).ToList()) Placed.Remove(key);
+            Check("확인 → 주택 4채가 한 번에 철거됨", houses.All(h => h == null));
+            Check("게임 루프 목록에서 4채 빠짐", GameLoopManager.Instance.PlacedBuildings.Count == before - 4,
+                $"{before} → {GameLoopManager.Instance.PlacedBuildings.Count}");
+            Check("철거하면 철거 모드·띠 끝", !bulk.IsActive && !overlay.Bar.gameObject.activeInHierarchy);
+            Check("시간 정지 풀림", !TimeManager.Instance.IsEventPaused);
+
+            button.onClick.Invoke();
+            yield return Frames(1);
+            grid.BeginDrag(new Vector2Int(33, 15)); grid.UpdateDrag(new Vector2Int(36, 15)); grid.EndDrag(); // 남은 도로 4칸
+            yield return Frames(1);
+            int roads = bulk.SelectedCount;
+            overlay.BarCancelButton.onClick.Invoke();
+            yield return Frames(1);
+            Check("[취소] → 철거하지 않고 모드 끝", !bulk.IsActive && roads == 4 && GetGrid()[33, 15] != null, $"고른 도로 {roads}개");
+
+            // 정리: 남은 도로
+            foreach (var key in Placed.Keys.Where(k => k.StartsWith("bulk_")).ToList())
+            {
+                if (Placed[key] != null) Placed[key].DestroyBuilding();
+                Placed.Remove(key);
+            }
+            yield return Frames(2);
+        }
+
+        private static Rect WorldRect(RectTransform rect)
+        {
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
         }
 
         private static IEnumerator DefeatCheck()
