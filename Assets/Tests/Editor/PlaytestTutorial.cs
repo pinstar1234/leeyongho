@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using InfraTown.Building;
 using InfraTown.Core;
 using InfraTown.TimeSystem;
+using InfraTown.UI;
 using Dlg = InfraTown.EventSystem;
 
 namespace InfraTown.Tests.Playtest
@@ -154,7 +155,21 @@ namespace InfraTown.Tests.Playtest
                         float scale = demolish != null ? demolish.transform.lossyScale.x : 0f;
                         Check("건물을 누르면 철거 버튼이 화면에 보임 (튜토리얼로 시간이 멈춰 있어도)", demolish != null && scale > 0.5f,
                             demolish == null ? "철거 버튼 없음" : $"크기 {scale:F2}");
-                        if (demolish != null) { Note($"'{demolish.gameObject.name}' 누름"); demolish.onClick.Invoke(); }
+                        if (demolish != null)
+                        {
+                            Note($"'{demolish.gameObject.name}' 누름");
+                            demolish.onClick.Invoke();
+                            yield return Frames(1);
+                            if (DemolitionConfirmation.IsOpen)
+                            {
+                                tutorial.ApplyGate();
+                                var confirmWindow = UnityEngine.Object.FindObjectOfType<DemolitionConfirmation>(true);
+                                var confirmButton = confirmWindow != null ? TestWorld.GetField<Button>(confirmWindow, "demolishButton") : null;
+                                Check("철거 확인 창의 [철거하기]는 튜토리얼 중에도 눌림", confirmButton != null && confirmButton.interactable);
+                                ShotScreen($"t{shot:00}d_demolish_confirm");
+                                if (PressDemolitionConfirm()) Note("철거 확인 창 → [철거하기] 누름");
+                            }
+                        }
                         else { Note("⚠ 정보창의 철거 버튼을 찾지 못해 코드로 철거"); target.DestroyBuilding(); }
                         yield return Frames(3);
                         break;

@@ -303,8 +303,7 @@ namespace InfraTown.Save
                 string temp = path + ".tmp";
                 DateTime stamp = NextWriteStamp(); // 쓰기 전에 다른 저장들의 시각을 봄
                 File.WriteAllText(temp, JsonUtility.ToJson(data, true));
-                if (File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
+                ReplaceWithRetry(temp, path);
                 // 이어하기(GetLatestSlot)는 파일 수정 시각으로 '가장 최근 저장'을 고른다. 자동 저장 직후 같은 순간에 직접 저장하면
                 // 시계 해상도 때문에 시각이 같게 찍혀 엉뚱한 슬롯이 골라질 수 있으므로, 방금 저장한 파일이 항상 가장 나중이 되게 맞춘다
                 File.SetLastWriteTimeUtc(path, stamp);
@@ -317,6 +316,36 @@ namespace InfraTown.Save
                 LastError = $"저장하지 못했어요: {e.Message}";
                 Debug.LogError($"[SaveSystem] {LastError}");
                 return false;
+            }
+        }
+
+        /// <summary>임시 파일을 저장 파일 자리로 옮길 때 다시 시도하는 횟수와 간격(밀리초)</summary>
+        public const int ReplaceRetries = 5;
+        public const int ReplaceRetryDelayMs = 30;
+
+        /// <summary>
+        /// 임시 파일로 저장 파일을 바꾼다. 방금 쓴 파일을 백신·검색 색인 등이 잠깐 열고 있으면 교체가 실패하므로
+        /// (2026-12-03, 매주 자동 저장이 빠르게 이어질 때 '바꿀 파일을 제거할 수 없습니다') 잠깐 기다렸다가 다시 시도한다.
+        /// 끝까지 안 되면 예외를 그대로 올려 저장 실패로 알린다 (원래 파일은 그대로 남음).
+        /// </summary>
+        private static void ReplaceWithRetry(string temp, string path)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(path)) File.Replace(temp, path, null);
+                    else File.Move(temp, path);
+                    return;
+                }
+                catch (IOException) when (attempt < ReplaceRetries)
+                {
+                    System.Threading.Thread.Sleep(ReplaceRetryDelayMs);
+                }
+                catch (UnauthorizedAccessException) when (attempt < ReplaceRetries)
+                {
+                    System.Threading.Thread.Sleep(ReplaceRetryDelayMs);
+                }
             }
         }
 
