@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using InfraTown.Building;
 using InfraTown.Core;
@@ -96,6 +97,33 @@ namespace InfraTown.Tests
 
             Assert.IsTrue(_manager.CycleVariant(-1));
             Assert.AreEqual(ShapeNames.Length - 1, _manager.CurrentVariantIndex, "이전 모양(-1)은 처음에서 마지막으로");
+        }
+
+        [Test]
+        public void 플레이_씬_도로의_미리보기와_설치가_다섯_모양을_사용한다()
+        {
+            var road = AssetDatabase.LoadAssetAtPath<BuildingData>("Assets/Data/Build/T1_Road_2Park1.asset");
+            Assert.IsNotNull(road);
+            Assert.AreEqual("road", road.buildingID);
+            Assert.AreEqual(ShapeNames.Length, road.VariantCount);
+            var prefabNames = new[] { "Straight", "Corner", "JunctionT", "Cross", "DeadEnd" };
+
+            for (int i = 0; i < prefabNames.Length; i++)
+            {
+                _manager.SelectBuildingToBuild(road);
+                if (i > 0) Assert.IsTrue(_manager.CycleVariant());
+                Assert.AreEqual(ShapeNames[i], _manager.CurrentVariantName);
+                string expectedPrefab = "TempRoad_" + prefabNames[i];
+                StringAssert.StartsWith(expectedPrefab, Preview.name);
+                var placed = PlaceOne(road, i + 2, 5);
+                Assert.IsNotNull(placed);
+                Assert.AreEqual(i, placed.VariantIndex);
+                StringAssert.StartsWith(expectedPrefab, placed.gameObject.name);
+            }
+
+            _manager.SelectBuildingToBuild(road);
+            Assert.IsTrue(_manager.CycleVariant());
+            Assert.AreEqual(0, _manager.CurrentVariantIndex);
         }
 
         [Test]
