@@ -35,6 +35,6 @@ MonoBehaviour:
   isPowerPole: 0
   policePatrolCount: 0
   fixedAccessTimeMinutes: 5
-  buildingPrefab: {fileID: 1859081566058687617, guid: 09d9a55f889b0af44b17464f167785aa, type: 3}
-  previewPrefab: {fileID: 1859081566058687617, guid: 09d9a55f889b0af44b17464f167785aa, type: 3}
+  buildingPrefab: {fileID: 1859081566058687617, guid: 948bc9b4fb704aa7b693bda5b788bb0d, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: 948bc9b4fb704aa7b693bda5b788bb0d, type: 3}
   buildingIcon: {fileID: 0}
