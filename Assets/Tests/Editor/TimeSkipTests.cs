@@ -45,7 +45,7 @@ namespace InfraTown.Tests
         }
 
         [Test]
-        public void 도움말은_월_넘기기_위에서_열리고_연속건축_시연을_전환한다()
+        public void 도움말은_월_넘기기_위에서_열리고_탭별_안내와_시연을_전환한다()
         {
             var hud = new GameObject("HUD", typeof(RectTransform), typeof(Canvas));
             try
@@ -75,6 +75,18 @@ namespace InfraTown.Tests
                 var tabs = TestWorld.GetField<Button[]>(help, "groupButtons");
                 var topics = TestWorld.GetField<Button[][]>(help, "topicButtons");
                 var title = TestWorld.GetField<TMP_Text>(help, "title");
+                Assert.AreEqual(3, tabs.Length);
+                Assert.AreEqual("건축", tabs[0].GetComponentInChildren<TMP_Text>().text);
+                Assert.AreEqual("철거", tabs[1].GetComponentInChildren<TMP_Text>().text);
+                Assert.AreEqual("기타", tabs[2].GetComponentInChildren<TMP_Text>().text);
+                Assert.AreEqual(topics[0][0], tabs[0].navigation.selectOnDown);
+                Assert.AreEqual(topics[0][topics[0].Length - 1], tabs[1].navigation.selectOnUp);
+                var categoryRect = (RectTransform)tabs[0].transform;
+                var constructionList = (RectTransform)topics[0][0].transform.parent;
+                Assert.AreSame(categoryRect.parent, constructionList.parent);
+                Assert.Greater(constructionList.anchorMin.x, categoryRect.anchorMin.x);
+                Assert.Less(constructionList.anchorMax.y, categoryRect.anchorMin.y);
+                Assert.GreaterOrEqual(constructionList.anchorMin.y, ((RectTransform)tabs[1].transform).anchorMax.y);
                 topics[0][1].onClick.Invoke();
                 Assert.AreEqual("연속건축", title.text);
                 StringAssert.Contains("드래그", TestWorld.GetField<TMP_Text>(help, "instructions").text);
@@ -84,8 +96,11 @@ namespace InfraTown.Tests
                 playback.onClick.Invoke();
                 Assert.AreEqual("일시정지", playback.GetComponentInChildren<TMP_Text>().text);
 
-                topics[0][2].onClick.Invoke();
-                Assert.AreEqual("철거", title.text);
+                tabs[1].onClick.Invoke();
+                Assert.IsFalse(topics[0][1].gameObject.activeInHierarchy);
+                Assert.AreEqual(topics[1][0], tabs[1].navigation.selectOnDown);
+                Assert.AreEqual(tabs[1], tabs[0].navigation.selectOnDown);
+                Assert.AreEqual("철거 기본", title.text);
                 StringAssert.Contains("철거하기", TestWorld.GetField<TMP_Text>(help, "instructions").text);
                 Assert.IsTrue(playback.gameObject.activeInHierarchy);
                 var caption = demoGraphic.transform.Find("Demolition Step").GetComponentInChildren<TMP_Text>();
@@ -100,15 +115,27 @@ namespace InfraTown.Tests
 
                 var expectedTopics = new[]
                 {
-                    new[] { "인구수", "만족도", "계절", "엔딩" },
-                    new[] { "전력", "가스", "자금", "전체현황 슬라이더", "시간 조작" }
+                    new[] { "건축 기본", "연속건축", "회전과 모양", "건설 조건", "공사 기간" },
+                    new[] { "철거 기본", "철거 모드", "철거 기간", "공사 취소", "철거의 영향" },
+                    new[] { "인구와 만족도", "전력과 가스", "자금과 지원금", "시간과 계절", "목표와 엔딩", "저장과 설정" }
                 };
+                tabs[0].onClick.Invoke();
+                Assert.AreEqual("연속건축", title.text, "이전에 읽은 건축 항목을 기억해야 함");
+
                 var sectionTexts = TestWorld.GetField<TextMeshProUGUI[]>(help, "sectionTexts");
-                for (int group = 1; group <= expectedTopics.Length; group++)
+                tabs[1].onClick.Invoke();
+                topics[1][1].onClick.Invoke();
+                StringAssert.Contains("화면 오른쪽 아래", sectionTexts[0].text);
+                StringAssert.Contains("여러 건물", sectionTexts[1].text);
+                StringAssert.Contains("하나씩", sectionTexts[2].text);
+
+                for (int group = 0; group < expectedTopics.Length; group++)
                 {
                     tabs[group].onClick.Invoke();
-                    var names = expectedTopics[group - 1];
-                    for (int item = 0; item < names.Length; item++)
+                    var names = expectedTopics[group];
+                    Assert.AreEqual(names.Length, topics[group].Length);
+                    int firstTextTopic = group == 0 ? 2 : group == 1 ? 1 : 0;
+                    for (int item = firstTextTopic; item < names.Length; item++)
                     {
                         var button = topics[group][item];
                         Assert.IsTrue(button.gameObject.activeInHierarchy);
@@ -121,7 +148,9 @@ namespace InfraTown.Tests
                 }
 
                 tabs[0].onClick.Invoke();
-                Assert.AreEqual("건축", title.text);
+                Assert.AreEqual("공사 기간", title.text);
+                topics[0][0].onClick.Invoke();
+                Assert.AreEqual("건축 기본", title.text);
                 Assert.IsTrue(playback.gameObject.activeInHierarchy);
                 Assert.IsFalse(caption.gameObject.activeInHierarchy);
                 Assert.IsTrue(ConstructionHelpWindow.TryCloseOpenWindow());
