@@ -33,6 +33,15 @@ namespace InfraTown.Building
         [SerializeField] private List<BuildingData> buildingDatabase;
         [SerializeField] private bool discoverBuildingData;
 
+        [Serializable]
+        private class StartingGroup
+        {
+            public BuildingData data;
+            public Transform models;
+        }
+
+        [SerializeField] private StartingGroup[] startingGroups = Array.Empty<StartingGroup>();
+
         [Header("프리뷰 마테리얼 (반투명)")]
         [SerializeField] private Material validPreviewMaterial;   // 건설 가능 (초록 반투명)
         [SerializeField] private Material invalidPreviewMaterial; // 건설 불가능 (빨강 반투명)
@@ -198,10 +207,39 @@ namespace InfraTown.Building
             }
 
             BuildingInstance.OnBuildingDestroyed += HandleBuildingDestroyed;
+            RegisterStartingVillage();
 
             if (highlightController != null)
             {
                 highlightController.HideHighlight();
+            }
+        }
+
+        private void RegisterStartingVillage()
+        {
+            foreach (var group in startingGroups)
+            {
+                if (group.models == null || group.data == null) continue;
+                if (InfraTown.Save.SaveSystem.HasPendingLoad)
+                {
+                    group.models.gameObject.SetActive(false);
+                    Destroy(group.models.gameObject);
+                    continue;
+                }
+
+                var size = group.data.GridSize;
+                foreach (Transform model in group.models)
+                {
+                    var cell = new Vector2Int(
+                        Mathf.RoundToInt(model.position.x / 2f - size.x * 0.5f),
+                        Mathf.RoundToInt(model.position.z / 2f - size.y * 0.5f));
+                    if (!IsAreaFree(group.data, cell, out _))
+                    {
+                        Debug.LogError($"Invalid starting building {model.name} at {cell}", model);
+                        continue;
+                    }
+                    RegisterBuilding(model.gameObject, group.data, cell, model.eulerAngles.y);
+                }
             }
         }
 
@@ -859,6 +897,12 @@ namespace InfraTown.Building
             // 미리보기와 같은 회전으로 생성 (예전에는 Quaternion.identity라 프리팹 회전이 사라졌음)
             GameObject buildingObj = Instantiate(data.buildingPrefab, spawnPos, GetPlacementRotation(data, rotationY));
 
+            return RegisterBuilding(buildingObj, data, gridPos, rotationY);
+        }
+
+        private BuildingInstance RegisterBuilding(GameObject buildingObj, BuildingData data, Vector2Int gridPos, float rotationY)
+        {
+            var size = data.GridSize;
             BuildingInstance instance = buildingObj.AddComponent<BuildingInstance>();
             instance.Init(data, gridPos, rotationY);
 
@@ -887,6 +931,9 @@ namespace InfraTown.Building
         /// <summary>건물 ID(없으면 이름)로 등록된 건물 데이터 찾기</summary>
         public BuildingData FindBuildingData(string buildingID, string buildingName = null)
         {
+            foreach (var group in startingGroups)
+                if (group.data != null && group.data.buildingID == buildingID) return group.data;
+
             if (buildingDatabase == null) return null;
             if (!string.IsNullOrEmpty(buildingID))
             {

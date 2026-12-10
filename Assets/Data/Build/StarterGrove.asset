@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97b82fe9a3c597e4397963b306ccadf4, type: 3}
+  m_Name: StarterGrove
+  m_EditorClassIdentifier: 
+  buildingID: StarterGrove
+  buildingName: 마을 숲
+  description: 마을 숲
+  requiredPopulation: 0
+  unlockTier: 1
+  easyDescription: 마을 숲
+  unlockMessage: 마을 숲
+  constructionWeeks: 0
+  demolitionWeeks: 2
+  sizeType: 2
+  category: 1
+  requiredPower: 0
+  maintenanceCost: 0
+  constructionCost: 0
+  housingCapacity: 0
+  satisfactionImpact: 0
+  satisfactionRadius: 7
+  powerSupplyRadius: 4
+  isPowerPole: 0
+  policePatrolCount: 0
+  fixedAccessTimeMinutes: 5
+  buildingPrefab: {fileID: 1859081566058687617, guid: e74e0c3458894a57961eac88f82d339c, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: e74e0c3458894a57961eac88f82d339c, type: 3}
+  buildingIcon: {fileID: 0}

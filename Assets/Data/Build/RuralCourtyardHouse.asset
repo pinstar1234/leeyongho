@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97b82fe9a3c597e4397963b306ccadf4, type: 3}
+  m_Name: RuralCourtyardHouse
+  m_EditorClassIdentifier: 
+  buildingID: starter_rural_house
+  buildingName: "\uc61b \ub18d\uac00 \uc8fc\ud0dd"
+  description: "\uC778\uAD6C \uC81C\uACF5, \uB9E4\uC6D4 \uC8FC\uBBFC\uC138 \uCC3D\uCD9C"
+  requiredPopulation: 0
+  unlockTier: 1
+  easyDescription: "\uC0AC\uB78C\uC774 \uC0AC\uB294 \uC9D1 (\uC8FC\uBBFC \uB298\uC5B4\uB0A8)"
+  unlockMessage: "\uC0AC\uB78C\uC774 \uC0AC\uB294 \uC9D1 (\uC8FC\uBBFC \uB298\uC5B4\uB0A8)"
+  constructionWeeks: 2
+  demolitionWeeks: 1
+  sizeType: 0
+  category: 3
+  requiredPower: 5
+  maintenanceCost: 0
+  constructionCost: 500
+  housingCapacity: 10
+  satisfactionImpact: 0
+  satisfactionRadius: 3
+  powerSupplyRadius: 4
+  isPowerPole: 0
+  policePatrolCount: 0
+  fixedAccessTimeMinutes: 5
+  buildingPrefab: {fileID: 1859081566058687617, guid: 24490440f7c146febd873821bb4aa3e3, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: 24490440f7c146febd873821bb4aa3e3, type: 3}
+  buildingIcon: {fileID: 0}
