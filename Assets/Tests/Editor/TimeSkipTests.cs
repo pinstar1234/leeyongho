@@ -67,6 +67,20 @@ namespace InfraTown.Tests
                 Assert.AreEqual(new Vector2(.5f, 0f), placement.pivot);
                 Assert.AreEqual(new Vector3(2.5f, 16.5f, 0f), placement.anchoredPosition3D);
                 Assert.AreEqual(new Vector2(50f, 50f), placement.sizeDelta);
+
+                var tutorial = _world.CreateManager<TutorialDialogues>();
+                TestWorld.SetField(tutorial, "guideSteps", new List<TutorialStep> { TutorialStep.Build("help_test", "road") });
+                tutorial.ApplySaveState(new InfraTown.Save.TutorialSaveState { active = true, currentStep = 0 });
+                Assert.IsTrue(tutorial.IsWaitingForAction);
+                TestWorld.Invoke(help, "LateUpdate");
+                Assert.IsFalse(launcher.gameObject.activeSelf);
+                launcher.onClick.Invoke();
+                Assert.IsFalse(ConstructionHelpWindow.IsOpen);
+
+                tutorial.SkipTutorial();
+                TestWorld.Invoke(help, "LateUpdate");
+                Assert.IsTrue(launcher.gameObject.activeSelf);
+                Assert.IsTrue(launcher.interactable);
                 launcher.onClick.Invoke();
                 Assert.IsTrue(ConstructionHelpWindow.IsOpen);
                 Assert.IsTrue(PointerGuard.IsPointerOverUI());

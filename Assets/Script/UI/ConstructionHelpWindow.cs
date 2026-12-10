@@ -63,23 +63,31 @@ namespace InfraTown.UI
             launcher.targetGraphic = circle;
             launcher.onClick.AddListener(Toggle);
             Label(launcherLayer, "?", 40f, Cream, TextAlignmentOptions.Center);
+            RefreshLauncher();
         }
 
-        private void LateUpdate()
+        private void LateUpdate() => RefreshLauncher();
+
+        private void RefreshLauncher()
         {
+            if (launcher == null) return;
+
+            bool visible = !IsTutorialActive;
+            if (launcher.gameObject.activeSelf != visible)
+                launcher.gameObject.SetActive(visible);
+            if (!visible && openWindow == this)
+                Close();
+
             launcher.interactable = openWindow == this || CanOpen();
         }
 
         private void OnDisable()
         {
-            if (openWindow == this) Close();
             if (launcher != null) launcher.gameObject.SetActive(false);
+            if (openWindow == this) Close();
         }
 
-        private void OnEnable()
-        {
-            if (launcher != null) launcher.gameObject.SetActive(true);
-        }
+        private void OnEnable() => RefreshLauncher();
 
         private void OnDestroy()
         {
@@ -94,7 +102,10 @@ namespace InfraTown.UI
             return true;
         }
 
+        private static bool IsTutorialActive => TutorialDialogues.Instance?.IsActive == true;
+
         private static bool CanOpen() =>
+            !IsTutorialActive &&
             !GamePauseMenu.IsOpen &&
             !GamePauseMenu.IsTownModalOpen &&
             !DemolitionConfirmation.IsOpen &&
@@ -126,7 +137,7 @@ namespace InfraTown.UI
             overlay.gameObject.SetActive(false);
             pausedTime?.ReleaseEventPause(this);
             pausedTime = null;
-            UIEventSystem.current?.SetSelectedGameObject(launcher.gameObject);
+            UIEventSystem.current?.SetSelectedGameObject(launcher.gameObject.activeInHierarchy ? launcher.gameObject : null);
         }
 
         private void BuildPanel()
