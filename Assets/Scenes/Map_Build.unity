@@ -24000,6 +24000,66 @@ MonoBehaviour:
   totalOutagePenalty: 30
   currentAvailableGas: 0
   currentUsedGas: 0
+--- !u!114 &2100815004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100815001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 073b1c2c156545509b7e009f97f5fb80, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  facilitiesOnly: 1
+  askPlayerNameAtStart: 0
+  showInitialUnlockStories: 0
+  complaintMinWeeks: 4
+  complaintMaxWeeks: 12
+  repeatComplaint: 0
+  essentialDialogues:
+  - service: 1
+    missingCutscene: {fileID: 11400000, guid: 2b51648a9e83429ea454683636f0c978, type: 2}
+    installedCutscene: {fileID: 11400000, guid: 298d48a03404409382ccf472cadf8421, type: 2}
+  - service: 4
+    missingDialogue: {fileID: 11400000, guid: 5db982b456211f948abf9d2e67cd4b39, type: 2}
+    missingCutscene: {fileID: 11400000, guid: 5ad9c1259b19486a91b85c8b50227914, type: 2}
+    installedDialogue: {fileID: 11400000, guid: 2718d49eb04c7504c9bfb0b713c6f4e7, type: 2}
+    installedCutscene: {fileID: 11400000, guid: 1564f2249042405dab97c871a5c5554f, type: 2}
+  - service: 0
+    missingCutscene: {fileID: 11400000, guid: 1fc30519ac3145b388041ec603b1bb34, type: 2}
+    installedCutscene: {fileID: 11400000, guid: 35b50510bbc54920af99dec14ec0d161, type: 2}
+  - service: 2
+    missingCutscene: {fileID: 11400000, guid: aefc356b8a18407a92178407adc8b183, type: 2}
+    installedCutscene: {fileID: 11400000, guid: 427f1c252bba4503aa08ff8e7d5e81c0, type: 2}
+--- !u!114 &2100815005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100815001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3634d2c53d444b00a6b4eab298158108, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  disableCameraControllerDuringCutscene: 1
+--- !u!114 &2100815006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100815001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88cb059d03d343bcbc49e3cab961dfff, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  font: {fileID: 12800000, guid: 381215d6aa386f547a9a34c1cef72594, type: 3}
+  showPreviewButton: 1
 --- !u!1 &2100815001
 GameObject:
   m_ObjectHideFlags: 0
@@ -24010,6 +24070,9 @@ GameObject:
   m_Component:
   - component: {fileID: 2100815003}
   - component: {fileID: 2100815002}
+  - component: {fileID: 2100815004}
+  - component: {fileID: 2100815005}
+  - component: {fileID: 2100815006}
   m_Layer: 0
   m_Name: DialogueSystem
   m_TagString: Untagged
