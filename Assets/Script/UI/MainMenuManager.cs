@@ -17,6 +17,7 @@ public class MainMenuManager : MonoBehaviour
     [SerializeField] private Button exitButton;
     [SerializeField] private TextMeshProUGUI continueLabel;
     [SerializeField] private Image menuShade;
+    [SerializeField] private GamePauseMenu.MenuSkin dialogSkin;
 
     private Button[] _buttons;
     private RectTransform _overlay;
@@ -47,8 +48,8 @@ public class MainMenuManager : MonoBehaviour
 
         var canvas = startButton.GetComponentInParent<Canvas>();
         _overlay = GamePauseMenu.SetFill(GamePauseMenu.CreateRect(canvas.transform, "Title Dialogs"));
-        GamePauseMenu.AddImage(_overlay, new Color(0f, 0f, 0f, 0.62f), true);
-        _settings = GamePauseMenu.CreateSettingsPanel(_overlay, ClosePanel, out _settingsBack);
+        GamePauseMenu.AddImage(_overlay, new Color(0.06f, 0.10f, 0.08f, 0.56f), true);
+        _settings = GamePauseMenu.CreateSettingsPanel(_overlay, ClosePanel, out _settingsBack, dialogSkin);
         BuildLoadPanel();
         _overlay.gameObject.SetActive(false);
 
@@ -85,28 +86,59 @@ public class MainMenuManager : MonoBehaviour
 
     private void BuildLoadPanel()
     {
-        _loadSlots = GamePauseMenu.CreatePanel(_overlay, "불러오기", 504);
+        _loadSlots = GamePauseMenu.CreatePanel(_overlay, "불러오기", 548, dialogSkin);
+        _loadSlots.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 560);
         var status = GamePauseMenu.CreateLabel(
-            GamePauseMenu.CreateRect(_loadSlots, "Load Status", 340, 55, 0, -114), "", 17);
+            GamePauseMenu.CreateRect(_loadSlots, "Load Status", 448, 52, 0, -143), "", 19);
+        bool styled = dialogSkin?.IsConfigured == true;
+        if (styled) status.color = GamePauseMenu.MenuInk;
         var navigation = new List<Selectable>();
         var slots = SaveSystem.GetLoadSlots();
         for (int i = 0; i < slots.Length; i++)
         {
             var slot = slots[i];
-            var button = GamePauseMenu.CreateButton(_loadSlots, GamePauseMenu.GetSlotButtonLabel(slot),
-                160 - i * 44, () =>
+            var (slotName, summary) = GamePauseMenu.GetSlotLabelParts(slot);
+            var button = GamePauseMenu.CreateButton(_loadSlots, $"{slotName}   {summary}",
+                165 - i * 51, () =>
                 {
                     if (_openingGame) return;
                     _openingGame = SaveSystem.ContinueGame(slot.slot);
                     if (!_openingGame) status.text = SaveSystem.LastError;
-                }, 38);
+                }, 45, dialogSkin);
             button.interactable = !slot.isEmpty && !slot.isBroken;
+            var row = (RectTransform)button.transform;
+            row.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 460);
+            if (styled) StyleLoadRow(button, slotName, summary, slot.isAutoSave);
             if (button.interactable) navigation.Add(button);
         }
         if (navigation.Count == 0) status.text = "불러올 수 있는 저장이 없어요.";
-        navigation.Add(GamePauseMenu.CreateButton(_loadSlots, "뒤로", -179, ClosePanel));
+        navigation.Add(GamePauseMenu.CreateButton(_loadSlots, "뒤로", -208, ClosePanel, 50, dialogSkin, primary: true));
         _firstLoadControl = navigation[0];
         GamePauseMenu.LinkNavigation(navigation.ToArray());
+        UiAccessibility.Attach(_loadSlots, fitWindow: true);
+    }
+
+    private void StyleLoadRow(Button button, string slotName, string summary, bool isAutoSave)
+    {
+        if (isAutoSave && button.interactable)
+            GamePauseMenu.SetMenuSelection(button, true, dialogSkin);
+        Color ink = button.interactable ? GamePauseMenu.MenuInk : new Color32(77, 84, 69, 255);
+        var name = button.GetComponentInChildren<TextMeshProUGUI>();
+        name.text = slotName;
+        name.color = ink;
+        name.alignment = TextAlignmentOptions.MidlineLeft;
+        name.rectTransform.anchorMax = new Vector2(.39f, 1f);
+        name.rectTransform.offsetMin = new Vector2(24, 4);
+        name.rectTransform.offsetMax = new Vector2(-8, -2);
+
+        var summaryRect = GamePauseMenu.CreateRect(button.transform, "Slot Summary");
+        summaryRect.anchorMin = new Vector2(.39f, 0f);
+        summaryRect.anchorMax = Vector2.one;
+        summaryRect.offsetMin = new Vector2(8, 4);
+        summaryRect.offsetMax = new Vector2(-24, -2);
+        var details = GamePauseMenu.CreateLabel(summaryRect, summary, 21);
+        details.color = ink;
+        details.alignment = TextAlignmentOptions.MidlineRight;
     }
 
     private void OpenPanel(RectTransform panel, Button opener, Selectable firstControl)

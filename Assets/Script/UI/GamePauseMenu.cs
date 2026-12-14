@@ -21,8 +21,10 @@ namespace InfraTown.UI
         internal sealed class MenuSkin
         {
             public Sprite panel;
+            public Sprite header;
             public Sprite button;
             public Sprite selectedButton;
+            public Sprite primaryButton;
             public Sprite sliderTrack;
             public Sprite sliderFill;
             public Sprite sliderHandle;
@@ -38,7 +40,7 @@ namespace InfraTown.UI
         private static readonly Color ButtonColor = new Color32(44, 67, 87, 255);
         private static readonly Color TextColor = new Color32(247, 240, 230, 255);
         private static readonly Color AccentColor = new Color32(92, 142, 112, 255);
-        private static readonly Color MenuInk = new Color32(48, 57, 41, 255);
+        internal static readonly Color MenuInk = new Color32(48, 57, 41, 255);
 
         public static bool IsOpen { get; private set; }
         internal static bool IsTownModalOpen { get; private set; }
@@ -299,7 +301,7 @@ namespace InfraTown.UI
             {
                 DisplayResolutionSettings.Apply(resolutions[selectedResolution]);
                 resolutionHeading.text = "해상도 설정 저장됨";
-            }, 48, skin);
+            }, 48, skin, primary: true);
 
             var resetButton = CreateButton(panel, "기본값", -265, () =>
             {
@@ -365,7 +367,7 @@ namespace InfraTown.UI
             void RefreshResolutionLabel()
             {
                 Vector2Int resolution = resolutions[selectedResolution];
-                resolutionLabel.text = $"{resolution.x} × {resolution.y}";
+                resolutionLabel.text = $"{resolution.x} x {resolution.y}";
             }
 
             void RefreshAccessibilityControls()
@@ -485,10 +487,16 @@ namespace InfraTown.UI
 
         internal static string GetSlotButtonLabel(SaveSlotInfo slot)
         {
+            var (name, summary) = GetSlotLabelParts(slot);
+            return $"{name}   {summary}";
+        }
+
+        internal static (string Name, string Summary) GetSlotLabelParts(SaveSlotInfo slot)
+        {
             string name = slot.isAutoSave ? "자동 저장" : $"{slot.slot}번";
             string summary = slot.isEmpty ? "빈 슬롯" : slot.isBroken ? "읽을 수 없음" :
                 $"{slot.summary.year}년 {slot.summary.month}월 {slot.summary.week}주";
-            return $"{name}   {summary}";
+            return (name, summary);
         }
 
         internal static RectTransform CreatePanel(Transform parent, string title, float height = 380, MenuSkin skin = null)
@@ -502,16 +510,18 @@ namespace InfraTown.UI
                 header.anchorMin = new Vector2(0, 0.5f);
                 header.anchorMax = new Vector2(1, 0.5f);
                 header.sizeDelta = new Vector2(-54, 52);
-                SetSlicedSprite(AddImage(header, Color.white), skin.selectedButton != null ? skin.selectedButton : skin.button);
+                Sprite headerSprite = skin.header != null ? skin.header :
+                    skin.selectedButton != null ? skin.selectedButton : skin.button;
+                SetSlicedSprite(AddImage(header, Color.white), headerSprite);
                 var label = CreateLabel(SetFill(CreateRect(header, "Title")), title, 30);
-                label.color = MenuInk;
+                label.color = skin.header != null ? TextColor : MenuInk;
             }
             else CreateLabel(CreateRect(panel, "Title", 320, 48, 0, height / 2 - 44), title, 32);
             return panel;
         }
 
         internal static Button CreateButton(Transform parent, string title, float y, UnityEngine.Events.UnityAction action,
-            float height = 46, MenuSkin skin = null)
+            float height = 46, MenuSkin skin = null, bool primary = false)
         {
             var rect = CreateRect(parent, title, 310, height, 0, y);
             var image = AddImage(rect, ButtonColor, true);
@@ -522,14 +532,15 @@ namespace InfraTown.UI
             if (action != null) button.onClick.AddListener(action);
             if (skin?.IsConfigured == true)
             {
-                SetSlicedSprite(image, skin.button);
+                bool usePrimary = primary && skin.primaryButton != null;
+                SetSlicedSprite(image, usePrimary ? skin.primaryButton : skin.button);
                 var colors = button.colors;
                 colors.highlightedColor = new Color32(247, 255, 230, 255);
                 colors.selectedColor = new Color32(210, 228, 175, 255);
                 colors.pressedColor = new Color32(165, 186, 148, 255);
                 colors.disabledColor = new Color32(191, 188, 179, 255);
                 button.colors = colors;
-                label.color = MenuInk;
+                label.color = usePrimary ? TextColor : MenuInk;
                 label.rectTransform.offsetMin = new Vector2(12, 4);
                 label.rectTransform.offsetMax = new Vector2(-12, -2);
             }
@@ -537,7 +548,7 @@ namespace InfraTown.UI
             return button;
         }
 
-        private static void SetMenuSelection(Button button, bool selected, MenuSkin skin)
+        internal static void SetMenuSelection(Button button, bool selected, MenuSkin skin)
         {
             if (skin?.IsConfigured == true)
                 SetSlicedSprite(button.image, selected && skin.selectedButton != null ? skin.selectedButton : skin.button);

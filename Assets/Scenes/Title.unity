@@ -1531,6 +1531,15 @@ MonoBehaviour:
   exitButton: {fileID: 568387302}
   continueLabel: {fileID: 2100100008}
   menuShade: {fileID: 2100100013}
+  dialogSkin:
+    panel: {fileID: 21300000, guid: 1fe2a80aaf2a4af3a0d5bcb18b7965f7, type: 3}
+    header: {fileID: 21300000, guid: 395e0397b27c41a2b4f0ffa027f2dbee, type: 3}
+    button: {fileID: 21300000, guid: daecd9eb9f664f6d8052fa0840375057, type: 3}
+    selectedButton: {fileID: 21300000, guid: e5eedc09c3ea406ebef5080870a6490a, type: 3}
+    primaryButton: {fileID: 21300000, guid: 164f0a73a9a34b9992a10a01f34ec1b4, type: 3}
+    sliderTrack: {fileID: 21300000, guid: 0b87204e730c4e0eaf710aa59e4ac663, type: 3}
+    sliderFill: {fileID: 21300000, guid: bfecfd47419f482ea9c9c2e3e83d605c, type: 3}
+    sliderHandle: {fileID: 21300000, guid: 8006fbe875874272a3f0326227a8d06e, type: 3}
 --- !u!4 &1964454962
 Transform:
   m_ObjectHideFlags: 0
