@@ -1023,10 +1023,14 @@ namespace InfraTown.Building
             // 미리보기와 같은 회전으로 생성 (예전에는 Quaternion.identity라 프리팹 회전이 사라졌음)
             GameObject buildingObj = Instantiate(data.GetPrefab(variant), spawnPos, GetPlacementRotation(data, rotationY, variant));
 
-            return RegisterBuilding(buildingObj, data, gridPos, rotationY);
+            return RegisterBuilding(buildingObj, data, gridPos, rotationY, variant, constructionWeeks);
         }
 
-        private BuildingInstance RegisterBuilding(GameObject buildingObj, BuildingData data, Vector2Int gridPos, float rotationY)
+        /// <summary>
+        /// 이미 있는 오브젝트를 건물로 등록 (설치·세이브 복원은 SpawnBuilding이 만든 오브젝트를, 처음부터 있는 마을(startingGroups)은 씬의 모델을).
+        /// variant·constructionWeeks는 설치 때 값 — 처음부터 있는 마을은 모양 0·공사 없음 (PR #29 병합, 2026-12-14)
+        /// </summary>
+        private BuildingInstance RegisterBuilding(GameObject buildingObj, BuildingData data, Vector2Int gridPos, float rotationY, int variant = 0, int constructionWeeks = 0)
         {
             var size = data.GridSize;
             BuildingInstance instance = buildingObj.AddComponent<BuildingInstance>();
