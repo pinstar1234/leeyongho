@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97b82fe9a3c597e4397963b306ccadf4, type: 3}
+  m_Name: StarterDirtRoad
+  m_EditorClassIdentifier: 
+  buildingID: starter_dirt_road
+  buildingName: "\uD759\uAE38"
+  description: "\uAC74\uBB3C \uC5F0\uACB0"
+  requiredPopulation: 0
+  unlockTier: 1
+  easyDescription: "\uAE38 (\uBAA8\uB4E0 \uAC74\uBB3C \uC5F0\uACB0 \uD544\uC694)"
+  unlockMessage: "\uAE38 (\uBAA8\uB4E0 \uAC74\uBB3C \uC5F0\uACB0 \uD544\uC694)"
+  constructionWeeks: 0
+  demolitionWeeks: 0
+  sizeType: 0
+  category: 4
+  requiredPower: 0
+  maintenanceCost: 1
+  constructionCost: 50
+  housingCapacity: 0
+  satisfactionImpact: 0
+  satisfactionRadius: 3
+  powerSupplyRadius: 4
+  isPowerPole: 0
+  policePatrolCount: 0
+  fixedAccessTimeMinutes: 5
+  buildingPrefab: {fileID: 1859081566058687617, guid: 63267fec3961468792158be9547d3994, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: 63267fec3961468792158be9547d3994, type: 3}
+  buildingIcon: {fileID: 0}

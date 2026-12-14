@@ -45,6 +45,10 @@ namespace InfraTown.EventSystem
     [RequireComponent(typeof(DialogueEventManager))]
     public class DialogueTriggers : MonoBehaviour
     {
+        [Tooltip("시설 이벤트만 사용하고 오프닝, 튜토리얼, 해금 및 엔딩 대화는 시작하지 않습니다.")]
+        [SerializeField] private bool facilitiesOnly;
+        public IReadOnlyList<EssentialFacilityDialogue> Facilities => essentialDialogues;
+
         [Header("0. 주인공 이름")]
         [Tooltip("게임 시작 때 이름을 아직 정하지 않았으면 이름 입력을 요청하고, 정할 때까지 오프닝을 기다림 " +
                  "(OnPlayerNameRequested를 구독한 입력창이 없으면 기본 이름으로 바로 진행)")]
@@ -171,7 +175,7 @@ namespace InfraTown.EventSystem
                 gameObject.AddComponent<CutsceneManager>();
             }
             // 튜토리얼도 없으면 추가
-            if (TutorialDialogues.Instance == null && Application.isPlaying)
+            if (!facilitiesOnly && TutorialDialogues.Instance == null && Application.isPlaying)
             {
                 gameObject.AddComponent<TutorialDialogues>();
             }
@@ -183,7 +187,8 @@ namespace InfraTown.EventSystem
             // 이야기 시작(이름 요청·오프닝)은 첫 Update에서 — 모든 UI가 Start에서 이벤트를 구독한 뒤라 이름 입력창이 요청을 받을 수 있음
             _firstUpdateDone = true;
             // GameOutcomeManager 등은 다른 매니저의 Start에서 늦게 붙을 수 있어서 나타날 때까지 구독 시도
-            if (!_initialized || _outcome == null || _population == null || _time == null || _buildings == null) TrySubscribe();
+            if (!_initialized || _time == null || _buildings == null ||
+                (!facilitiesOnly && (_outcome == null || _population == null))) TrySubscribe();
         }
 
         /// <summary>
@@ -226,7 +231,8 @@ namespace InfraTown.EventSystem
                 _initialUnlocked = BuildingManager.Instance.GetUnlockedBuildings();
                 foreach (var d in _initialUnlocked) _knownUnlocked.Add(d);
 
-                if (askPlayerNameAtStart && !PlayerProfile.HasName && OnPlayerNameRequested != null)
+                if (facilitiesOnly) StoryStarted = true;
+                else if (askPlayerNameAtStart && !PlayerProfile.HasName && OnPlayerNameRequested != null)
                 {
                     // 이름을 정할 때까지 시간 정지 후 대기 → SubmitPlayerName에서 StartStory
                     IsWaitingForPlayerName = true;
@@ -246,7 +252,7 @@ namespace InfraTown.EventSystem
                 BuildingInstance.OnConstructionCompleted += HandleBuildingPlaced;
             }
 
-            if (_population == null && PopulationManager.Instance != null)
+            if (!facilitiesOnly && _population == null && PopulationManager.Instance != null)
             {
                 _population = PopulationManager.Instance;
                 _population.OnPopulationChanged += HandlePopulationChanged;
@@ -259,7 +265,7 @@ namespace InfraTown.EventSystem
                 _time.OnDateChanged += HandleDateChanged;
             }
 
-            if (_outcome == null && GameOutcomeManager.Instance != null)
+            if (!facilitiesOnly && _outcome == null && GameOutcomeManager.Instance != null)
             {
                 _outcome = GameOutcomeManager.Instance;
                 _outcome.OnBadStreakChanged += HandleBadStreakChanged;

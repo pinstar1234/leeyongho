@@ -41,6 +41,10 @@ namespace InfraTown.Power
             }
         }
 
+        internal static int LayoutRevision { get; private set; }
+        private void OnEnable() => LayoutRevision++;
+        private void OnDisable() => LayoutRevision++;
+
         private void Awake()
         {
             _buildingInstance = GetComponent<BuildingInstance>();
