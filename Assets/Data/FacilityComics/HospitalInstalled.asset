@@ -1,0 +1,146 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 573698dff4e94f2bbc1f86589de8387e, type: 3}
+  m_Name: HospitalInstalled
+  m_EditorClassIdentifier:
+  cutsceneId: HospitalInstalled
+  style: 0
+  shots:
+  - image: {fileID: 21300000, guid: df55c327c854e5349adfef18c52920ef, type: 3}
+    newPage: 1
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: 8d34f29318fd91d4fa7e2ad6c6955b71, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: 65cd42941edad6a448b5601a3a164d46, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: dba9cec7e8ee73f4c8715530b62d8204, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: 6ec94c955e520df468177b6b6ce5d7da, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: ac018f0cdf31bed46974741431d5c4fc, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: fc5a9ba700122dc429efc695efe6842b, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: 80ae327ccae3be44cb9a52842424b72c, type: 3}
+    newPage: 1
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: cb50dcadb960b204fb37a05665e4495a, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: d6343e96cb296d246a9efdf9b257fba1, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: 29a6725ff22d4c2408378177cc9f2e02, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: 15667a14e429d5d4c8ee01e7f5518ddf, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: 75ae21c385b69ad439dd292a033d974b, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  - image: {fileID: 21300000, guid: 997bf3c25b1ae6644ae3e583ad57303a, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 0
+  pauseGame: 1
+  playOnce: 0
+  skippable: 1
