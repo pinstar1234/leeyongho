@@ -204,6 +204,8 @@ namespace InfraTown.Tests.Playtest
             else foreach (var line in injected.Split('\n')) Note("⚠ " + line);
             yield return Frames(3);
             yield return BootChecks();
+            // 튜토리얼·대화 모드는 씬 그대로 (시작 마을도 실제 흐름의 일부), 나머지는 빈 맵에서
+            if (!tutorialMode && SessionState.GetString(ModeKey, "full") != "dialogue") yield return ClearPreplacedBuildings();
 
             if (SessionState.GetString(ModeKey, "full") == "save")
             {
@@ -547,12 +549,52 @@ namespace InfraTown.Tests.Playtest
             }
         }
 
+        /// <summary>
+        /// 건물 클릭 정보창 열기. 팀원 UI에서 예외가 나면(예: Map_Build에서 BuildingUIManager가 카메라를 못 찾음, 2026-12-15)
+        /// 그 검사만 실패로 남기고 시나리오는 이어서 진행한다 (예전에는 예외로 남은 단계 전부가 멈췄음)
+        /// </summary>
+        private static bool TryOpenBuildingInfo(BuildingUIManager ui, BuildingInstance building, string where)
+        {
+            try
+            {
+                ui.OnBuildingClicked(building);
+                return true;
+            }
+            catch (Exception e)
+            {
+                var frame = e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("BuildingUIManager"))?.Trim();
+                Check($"[UI] {where}: 건물 클릭 → 정보창 열기", false, $"{e.GetType().Name} {frame} (팀원 1 UI — 이 확인만 건너뛰고 계속)");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 씬에 처음부터 놓인 건물(예: Map_Build의 시작 마을, PR #29)은 시나리오의 고정 배치와 겹치므로
+        /// 시작할 때 메모리에서만 치운다 (씬 파일은 저장하지 않음, 2026-12-15)
+        /// </summary>
+        private static IEnumerator ClearPreplacedBuildings()
+        {
+            var loop = GameLoopManager.Instance;
+            if (loop == null) yield break;
+            var existing = loop.PlacedBuildings.Where(b => b != null).ToList();
+            if (existing.Count == 0) yield break;
+            string kinds = string.Join(", ", existing.GroupBy(b => b.Data != null ? b.Data.buildingName : "?").Select(g => $"{g.Key} {g.Count()}"));
+            Note($"⚠ 씬에 미리 놓인 건물 {existing.Count}개({kinds}) → 시나리오 배치와 겹치지 않게 메모리에서만 치움 (씬 저장 안 함)");
+            foreach (var b in existing) b.DestroyBuilding();
+            yield return Frames(2);
+            var grid = GetGrid();
+            int occupied = 0;
+            for (int x = 0; x < grid.GetLength(0); x++) for (int y = 0; y < grid.GetLength(1); y++) if (grid[x, y] != null) occupied++;
+            Check("미리 놓인 건물을 치운 뒤 빈 맵 (건물 목록·점유 칸)", loop.PlacedBuildings.Count(b => b != null) == 0 && occupied == 0,
+                $"남은 건물 {loop.PlacedBuildings.Count(b => b != null)}개, 점유 칸 {occupied}개");
+        }
+
         private static IEnumerator BuildingInfoUiCheck()
         {
             var ui = BuildingUIManager.Instance;
             if (ui == null) { Note("BuildingUIManager 없음 — 건물 정보 UI 확인 생략"); yield break; }
 
-            ui.OnBuildingClicked(Placed["hospital"]);
+            if (!TryOpenBuildingInfo(ui, Placed["hospital"], "건물 정보 UI")) { yield return InfrastructureButtonCheck(ui); yield break; }
             yield return Frames(2);
             Check("건물 클릭 → 행동 패널(정보/철거) 표시", ui.actionPanel == null || ui.actionPanel.activeSelf);
             if (ui.btnInfo != null) ui.btnInfo.onClick.Invoke();
@@ -792,7 +834,7 @@ namespace InfraTown.Tests.Playtest
 
             var store = Placed["store"];
             int maintenanceBefore = loop.GetTotalMaintenanceCost();
-            ui.OnBuildingClicked(store);
+            if (!TryOpenBuildingInfo(ui, store, "철거 UI 버튼")) yield break;
             yield return Frames(1);
             ui.btnDemolish.onClick.Invoke();
             yield return Frames(1);
@@ -944,7 +986,8 @@ namespace InfraTown.Tests.Playtest
             // 배드엔딩 순간에 이미 열려 있던 건물 정보창 (사용자 2026-11-25: 팀원 1이 게임 오버·클리어 창을 만드는 중 — 붙은 뒤에도 이 창으로 철거되는지 확인)
             var uiForDefeat = BuildingUIManager.Instance;
             var openedHouse = Placed.Where(kv => kv.Key.StartsWith("house") && kv.Value != null).Select(kv => kv.Value).Skip(1).FirstOrDefault();
-            if (uiForDefeat != null && uiForDefeat.btnDemolish != null && openedHouse != null) uiForDefeat.OnBuildingClicked(openedHouse);
+            if (uiForDefeat != null && uiForDefeat.btnDemolish != null && openedHouse != null && !TryOpenBuildingInfo(uiForDefeat, openedHouse, "게임 오버 전 정보창"))
+                uiForDefeat = null; // 정보창이 안 열리는 씬 — 아래 '열어 둔 정보창 철거' 확인은 생략
 
             yield return WaitUntil(() => ended != GameResult.None, 40, "배드엔딩");
             Check("나쁨 12주(3달) 연속 → 배드엔딩", ended == GameResult.Defeat && lastBad == 12, $"{ended}, 나쁨 {lastBad}주");
