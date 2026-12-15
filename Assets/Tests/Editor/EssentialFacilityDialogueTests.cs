@@ -101,7 +101,9 @@ namespace InfraTown.Tests
             Days(1);
             Assert.IsTrue(_complaints.Contains(ServiceType.Hospital));
             Assert.IsTrue(_started.Any(id => id.StartsWith("missing_Hospital")));
-            Assert.AreEqual("주민", _dialogue.CurrentLine.speaker);
+            Assert.AreEqual("비서", _dialogue.CurrentLine.speaker, "비서가 찾아온 사람을 알림");
+            var lines = _dialogue.CurrentDialogue.lines;
+            Assert.IsTrue(lines.Any(l => l.speaker == DialogueTriggers.CoupleSpeaker), "병원 불만은 젊은 부부");
         }
 
         [Test]
@@ -199,7 +201,10 @@ namespace InfraTown.Tests
 
             CollectionAssert.AreEqual(new[] { ServiceType.Hospital }, _installed);
             Assert.Contains("installed_Hospital", _started);
-            StringAssert.Contains("병원이 생겼어요", _dialogue.GetCurrentText());
+            StringAssert.Contains("병원이 문을 열었습니다", _dialogue.GetCurrentText());
+            var lines = _dialogue.CurrentDialogue.lines;
+            Assert.AreEqual("비서", lines[0].speaker);
+            StringAssert.Contains("서울 양반", lines.First(l => l.speaker == "이장님").text, "첫 완공 때 이장님은 아직 퉁명");
         }
 
         [Test]

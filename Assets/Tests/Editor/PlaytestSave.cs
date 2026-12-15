@@ -206,7 +206,7 @@ namespace InfraTown.Tests.Playtest
             Place("convenience_store", 40, 20, "rotated_store");
             manager.CancelBuildingMode();
 
-            EconomyManager.Instance.SetGovernmentSubsidyAmount(15100);
+            EconomyManager.Instance.SetGovernmentSubsidyAmount(8100); // 인구 300명 최대 8,600 안 (2026-12-16 지원금 5,000 + 인구×12)
             PowerManager.Instance.SetTargetPurchasedPower(1230);            InfraTown.Gas.GasManager.Instance.SetTargetPurchasedGas(470);
             yield return WaitWeeks(4); // 월 정산·주간 틱·튜토리얼 진행 (튜토리얼 7주 중간에 저장)
             TimeManager.Instance.SetGameSpeed(GameSpeed.Fast);
@@ -271,7 +271,7 @@ namespace InfraTown.Tests.Playtest
             Check("인구·수용 인구", after.population == before.population && after.capacity == before.capacity, $"{before.population}/{before.capacity} → {after.population}/{after.capacity}");
             Check("전력 (보유·다음 달 구매량·사용량)", after.powerAvailable == before.powerAvailable && after.powerTarget == before.powerTarget && after.powerUsed == before.powerUsed,
                 $"{before.powerUsed}/{before.powerAvailable}({before.powerTarget}) → {after.powerUsed}/{after.powerAvailable}({after.powerTarget})");
-            Check("가스 (보유·다음 달 구매량·사용량)", after.gasAvailable == before.gasAvailable && after.gasTarget == before.gasTarget && after.gasUsed == before.gasUsed && after.gasTarget == 470,
+            Check("가스 (보유·다음 달 구매량·사용량)", after.gasAvailable == before.gasAvailable && after.gasTarget == before.gasTarget && after.gasUsed == before.gasUsed && after.gasTarget == Mathf.Min(470, InfraTown.Gas.GasManager.Instance.MaxPurchasableGas),
                 $"{before.gasUsed}/{before.gasAvailable}({before.gasTarget}) → {after.gasUsed}/{after.gasAvailable}({after.gasTarget})");
             Check("만족도·미설치 감점", Mathf.Abs(after.satisfaction - before.satisfaction) < 0.01f && Mathf.Approximately(after.missingPenalty, before.missingPenalty),
                 $"{before.satisfaction:F2} → {after.satisfaction:F2}");

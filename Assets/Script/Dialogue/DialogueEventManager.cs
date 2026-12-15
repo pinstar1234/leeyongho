@@ -49,7 +49,8 @@ namespace InfraTown.EventSystem
             new DialogueCharacter("주민"),
             new DialogueCharacter("비서"),
             new DialogueCharacter("이장님"),
-            new DialogueCharacter("안내원"),
+            new DialogueCharacter("마을 꼬마"),
+            new DialogueCharacter("젊은 부부"),
         };
 
         [Header("글자 출력 / 넘기기 (사용자 기획 2026-11-19)")]

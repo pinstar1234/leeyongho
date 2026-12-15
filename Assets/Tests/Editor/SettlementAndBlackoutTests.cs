@@ -521,7 +521,7 @@ namespace InfraTown.Tests
         }
 
         [Test]
-        public void 전봇대_범위_밖_주택은_15점_감점()
+        public void 전봇대_범위_밖_주택은_25점_감점()
         {
             var near = House(0, 0);
             var far = House(10, 0);
@@ -529,7 +529,7 @@ namespace InfraTown.Tests
             Evaluate(buildings);
 
             Assert.AreEqual(70f, SatisfactionOf(near, buildings), 0.001f);
-            Assert.AreEqual(55f, far.GetComponent<HousingInstance>().CurrentSatisfaction, 0.001f);
+            Assert.AreEqual(45f, far.GetComponent<HousingInstance>().CurrentSatisfaction, 0.001f);
         }
 
         [Test]

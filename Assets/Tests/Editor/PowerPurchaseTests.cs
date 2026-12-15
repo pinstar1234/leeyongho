@@ -20,6 +20,7 @@ namespace InfraTown.Tests
         {
             _world = new TestWorld();
             _economy = _world.CreateManager<EconomyManager>();
+            TestWorld.Invoke(_economy, "set_CurrentMoney", 10000); // 계산 기준 잔액 (시작 자금 기본값이 2026-12-16 5,000원으로 바뀜)
             _power = _world.CreateManager<PowerManager>();
         }
 

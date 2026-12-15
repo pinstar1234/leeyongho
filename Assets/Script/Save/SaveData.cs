@@ -68,6 +68,10 @@ namespace InfraTown.Save
     {
         public int targetPurchasedPower;
         public int currentAvailablePower;
+        // 인구 비례 최대치 (2026-12-16): 플레이어가 정한 값·최대치 따라가기 (없던 파일은 false → 구매량 그대로)
+        public int desiredPurchasedPower;
+        public bool hasDesiredPower;
+        public bool followMaxPower;
     }
 
     [Serializable]
@@ -75,6 +79,9 @@ namespace InfraTown.Save
     {
         public int targetPurchasedGas;
         public int currentAvailableGas;
+        public int desiredPurchasedGas;
+        public bool hasDesiredGas;
+        public bool followMaxGas;
     }
 
     [Serializable]
@@ -90,7 +97,10 @@ namespace InfraTown.Save
     {
         public int weeksElapsed;
         public int goodStreakWeeks;
-        public int badStreakWeeks;
+        public int badStreakWeeks; // 최근 24주 중 나쁨 주 수 (2026-12-16부터, 예전 파일은 연속 주 수)
+        public int defeatCause;   // 배드엔딩 원인 DefeatCause (2026-12-16)
+        public string defeatTip;  // 배드엔딩 한 줄 팁
+        public string badHistory; // 최근 판정한 주의 나쁨 여부 '0'/'1' (오래된 것부터, 2026-12-16 — 없던 파일은 badStreakWeeks만큼 최근 주를 나쁨으로)
         public int result; // GameResult
         public bool freePlay; // 해피엔딩 뒤 '계속하기'를 골라 배드엔딩 조건 없이 이어서 하는 중 (사용자 기획 2026-11-24)
     }

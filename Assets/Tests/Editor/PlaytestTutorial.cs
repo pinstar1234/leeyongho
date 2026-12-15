@@ -45,6 +45,10 @@ namespace InfraTown.Tests.Playtest
                 tutorial != null && tutorial.IsActive, tutorial == null ? "TutorialDialogues 없음" : $"active={tutorial.IsActive}, completed={tutorial.IsCompleted}");
             if (tutorial == null || !tutorial.IsActive) { dlg.OnLineShown -= onLine; dlg.OnLineShown -= NoOpLine; yield break; }
             Check("튜토리얼 동안 시간 정지", TimeManager.Instance.IsEventPaused);
+            yield return Frames(1);
+            var helpShown = HelpLauncherVisible();
+            if (helpShown == null) Note("이 씬에는 도움말 [?] 버튼이 없음");
+            else Check("튜토리얼 동안 도움말 [?] 버튼은 숨김", helpShown == false);
             int weekAtStart = TimeManager.Instance.TotalWeeksPassed;
 
             var manager = BuildingManager.Instance;
@@ -196,7 +200,15 @@ namespace InfraTown.Tests.Playtest
             manager.SelectBuildingToBuild(manager.FindBuildingData("village_hall") ?? manager.FindBuildingData("house"));
             Check("끝난 뒤에는 다른 건물도 고를 수 있음", manager.IsPlacingBuilding, manager.LastPlacementError);
             manager.CancelBuildingMode();
+            yield return Frames(1);
+            var helpAfter = HelpLauncherVisible();
+            if (helpAfter != null) Check("튜토리얼이 끝나면 도움말 [?] 버튼이 다시 보임", helpAfter == true);
             ShotScreen("t99_tutorial_done");
+            if (helpAfter == true)
+            {
+                Section("T-도움말. 튜토리얼 뒤 도움말 창");
+                yield return HelpWindowCheck();
+            }
 
             tutorial.OnStepFinished -= onFinished;
             dlg.OnLineShown -= onLine;
@@ -232,18 +244,26 @@ namespace InfraTown.Tests.Playtest
             // 렌더 대상을 먼저 1920x1080으로 (배치 모드 화면은 640x480이라 캔버스 배치를 맞추려고),
             // 모든 오버레이 캔버스를 카메라 캔버스로 바꾸되 정렬 번호를 순서대로 서로 다르게 줘서 실제 화면과 같은 순서로 겹침
             cam.targetTexture = rt;
+            // 정렬을 따로 지정한 하위 캔버스(예: 도움말 창 80)도 실제 화면처럼 루트 캔버스들과 한 줄로 섞어 순서를 매김 (2026-12-16 — 빼먹으면 HUD가 도움말을 덮어 찍혔음)
+            var nested = Object.FindObjectsOfType<Canvas>()
+                .Where(c => c != null && !c.isRootCanvas && c.overrideSorting && c.isActiveAndEnabled && canvases.Contains(c.rootCanvas)).ToList();
+            var ordered = canvases.Select((c, i) => (c, key: c.sortingOrder, idx: i))
+                .Concat(nested.Select(c => (c, key: c.sortingOrder, idx: canvases.IndexOf(c.rootCanvas))))
+                .OrderBy(x => x.key).ThenBy(x => x.idx).Select(x => x.c).ToList();
             var saved = canvases.Select(c => (c, c.renderMode, c.worldCamera, c.planeDistance, c.sortingOrder)).ToList();
+            var savedNested = nested.Select(c => (c, c.sortingOrder)).ToList();
             float dist = cam.nearClipPlane + 0.5f;
-            for (int i = 0; i < canvases.Count; i++)
+            foreach (var c in canvases)
             {
-                canvases[i].renderMode = RenderMode.ScreenSpaceCamera;
-                canvases[i].worldCamera = cam;
-                canvases[i].planeDistance = dist;
-                canvases[i].sortingOrder = 30000 + i;
+                c.renderMode = RenderMode.ScreenSpaceCamera;
+                c.worldCamera = cam;
+                c.planeDistance = dist;
             }
+            for (int i = 0; i < ordered.Count; i++) ordered[i].sortingOrder = 30000 + i;
             Canvas.ForceUpdateCanvases();
             cam.Render();
             foreach (var (c, mode, wc, pd, order) in saved) { c.renderMode = mode; c.worldCamera = wc; c.planeDistance = pd; c.sortingOrder = order; }
+            foreach (var (c, order) in savedNested) c.sortingOrder = order;
             Canvas.ForceUpdateCanvases();
 
             RenderTexture.active = rt;

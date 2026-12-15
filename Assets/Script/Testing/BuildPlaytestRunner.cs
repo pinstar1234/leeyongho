@@ -81,7 +81,12 @@ namespace InfraTown.Testing
             // 씬 Start·첫 Update(오프닝 시작)가 끝나도록 몇 프레임 기다림
             for (int i = 0; i < 5; i++) yield return null;
 
-            var tests = new (string name, Func<IEnumerator> body)[]
+            // 해금 인구(2026-12-16: T2 150 / T3 400 / T4 1200)는 주택 30채(300명) 기준 시나리오에서 닿지 않으므로 예전 값(50/150/300)으로 메모리에서만 (빌드 플레이어라 에셋에 안 남음)
+            if (BuildingManager.Instance != null)
+                foreach (var d in BuildingManager.Instance.AllBuildingData)
+                    if (d != null && d.unlockTier >= 2) d.requiredPopulation = d.unlockTier == 2 ? 50 : d.unlockTier == 3 ? 150 : 300;
+
+            var tests =new (string name, Func<IEnumerator> body)[]
             {
                 ("Boot_ManagersPresent", Boot_ManagersPresent),
                 ("Boot_BuildingData13", Boot_BuildingData13),
@@ -374,7 +379,8 @@ namespace InfraTown.Testing
             var eco = EconomyManager.Instance;
             Expect(power.CurrentAvailablePower == power.TargetPurchasedPower, $"첫 달 전력 {power.CurrentAvailablePower}kW (구매량 {power.TargetPurchasedPower})");
             Expect(gas.CurrentAvailableGas == gas.TargetPurchasedGas, $"첫 달 가스 {gas.CurrentAvailableGas} (구매량 {gas.TargetPurchasedGas})");
-            int expected = 10000 - power.MonthlyPurchaseCost - gas.MonthlyPurchaseCost;
+            // 첫 달 전력·가스는 무료 (사용자 결정 2026-12-16) → 시작 자금 그대로
+            int expected = eco.InitialMoney - (power.FirstMonthFree ? 0 : power.MonthlyPurchaseCost) - (gas.FirstMonthFree ? 0 : gas.MonthlyPurchaseCost);
             Expect(eco.CurrentMoney == expected, $"잔액 {eco.CurrentMoney:N0}원 (예상 {expected:N0}원)");
             yield break;
         }
@@ -830,8 +836,10 @@ namespace InfraTown.Testing
             Expect(PopulationManager.Instance.MaxPopulationCapacity == 300, $"수용 인구 {PopulationManager.Instance.MaxPopulationCapacity}");
             int before = PopulationManager.Instance.CurrentPopulation;
             AdvanceWeek();
-            Expect(PopulationManager.Instance.CurrentPopulation > before,
-                $"주간 유입 없음 ({before} → {PopulationManager.Instance.CurrentPopulation}, 만족도 {Satisfaction:F1})");
+            // 전봇대가 아직 없어 전기 꺼진 주택은 −25(2026-12-16 밸런스) → 만족도 45로 유입이 없을 수 있음: 50 이상이면 유입, 미만이면 유입 없음
+            bool grew = PopulationManager.Instance.CurrentPopulation > before;
+            Expect(Satisfaction >= 50f ? grew : !grew,
+                $"만족도 {Satisfaction:F1}인데 유입 {(grew ? "있음" : "없음")} ({before} → {PopulationManager.Instance.CurrentPopulation})");
             yield break;
         }
 
@@ -880,7 +888,8 @@ namespace InfraTown.Testing
             Expect(power.CurrentUsedPower == power.BuildingPowerUsage + power.SeasonalPowerUsage, $"필요 전력 {power.CurrentUsedPower}");
             Expect(power.MaxSeasonalDemand == Mathf.RoundToInt(power.MinSeasonalDemand * 2.5f) || Mathf.Abs(power.MaxSeasonalDemand - power.MinSeasonalDemand * 2.5f) <= 1f,
                 $"최고 {power.MaxSeasonalDemand} / 최저 {power.MinSeasonalDemand}");
-            Expect(power.MinSeasonalDemand == 30, $"인구 300명 최저 소비 {power.MinSeasonalDemand} (30이어야 함)");
+            int expMin = SeasonUtil.GetSeasonalDemand(300, power.DemandPer100Population, Season.Winter, Season.Summer, 2.5f); // 2026-12-16 인구 100명당 15kW → 45
+            Expect(power.MinSeasonalDemand == expMin, $"인구 300명 최저 소비 {power.MinSeasonalDemand} ({expMin}이어야 함)");
             yield break;
         }
 
@@ -937,11 +946,15 @@ namespace InfraTown.Testing
         {
             var power = PowerManager.Instance;
             int now = power.CurrentAvailablePower;
-            power.SetTargetPurchasedPower(1237);
-            Expect(power.TargetPurchasedPower == 1240, $"10 단위 맞춤 {power.TargetPurchasedPower}");
+            // 구매 최대치는 인구 비례(2026-12-16): 200 + 인구 × 1.5kW → 인구 300명이면 650
+            power.SetTargetPurchasedPower(99999);
+            int cap = 200 + Mathf.FloorToInt(PopulationManager.Instance.CurrentPopulation * 1.5f) / 10 * 10;
+            Expect(power.MaxPurchasablePower == cap && power.TargetPurchasedPower == cap, $"최대치 {power.MaxPurchasablePower} (예상 {cap}), 구매량 {power.TargetPurchasedPower}");
+            power.SetTargetPurchasedPower(637);
+            Expect(power.TargetPurchasedPower == 640, $"10 단위 맞춤 {power.TargetPurchasedPower}");
             Expect(power.CurrentAvailablePower == now, "이번 달 보유 전력이 바로 바뀜");
             AdvanceToNextMonth();
-            Expect(power.CurrentAvailablePower == 1240, $"다음 달 보유 전력 {power.CurrentAvailablePower}");
+            Expect(power.CurrentAvailablePower == 640, $"다음 달 보유 전력 {power.CurrentAvailablePower}");
             power.SetTargetPurchasedPower(1000);
             yield break;
         }
@@ -980,8 +993,10 @@ namespace InfraTown.Testing
 
             Expect(changes == 4, $"1년 동안 계절 변경 {changes}번");
             if (!Expect(seen.Count == 4, $"계절 {seen.Count}개만 지남")) yield break;
-            Expect(seen[Season.Summer].power == 75 && seen[Season.Winter].power == 30 && seen[Season.Spring].power == 52 && seen[Season.Autumn].power == 52,
-                $"전력 여름 {seen[Season.Summer].power}, 겨울 {seen[Season.Winter].power}, 봄 {seen[Season.Spring].power}, 가을 {seen[Season.Autumn].power} (75/30/52/52)");
+            float pp = PowerManager.Instance.DemandPer100Population; int pPop = PopulationManager.Instance.CurrentPopulation;
+            int pMax = SeasonUtil.GetSeasonalDemand(pPop, pp, Season.Summer, Season.Summer, 2.5f), pMin = SeasonUtil.GetSeasonalDemand(pPop, pp, Season.Winter, Season.Summer, 2.5f), pMid = SeasonUtil.GetSeasonalDemand(pPop, pp, Season.Spring, Season.Summer, 2.5f);
+            Expect(seen[Season.Summer].power == pMax && seen[Season.Winter].power == pMin && seen[Season.Spring].power == pMid && seen[Season.Autumn].power == pMid,
+                $"전력 여름 {seen[Season.Summer].power}, 겨울 {seen[Season.Winter].power}, 봄 {seen[Season.Spring].power}, 가을 {seen[Season.Autumn].power} ({pMax}/{pMin}/{pMid}/{pMid})");
             Expect(seen[Season.Winter].gas == 75 && seen[Season.Summer].gas == 30 && seen[Season.Spring].gas == 52 && seen[Season.Autumn].gas == 52,
                 $"가스 겨울 {seen[Season.Winter].gas}, 여름 {seen[Season.Summer].gas}, 봄 {seen[Season.Spring].gas}, 가을 {seen[Season.Autumn].gas} (75/30/52/52)");
         }
@@ -1010,7 +1025,8 @@ namespace InfraTown.Testing
             gas.SetTargetPurchasedGas((need / 2) / 10 * 10);
             gas.ProcessMonthlyGasPurchase();
             yield return Frames(1);
-            float expectedPenalty = 30f * (1f - (float)gas.CurrentAvailableGas / need);
+            float basePenalty = 0f; // 가스 부족 기본 감점(gasShortageBasePenalty)은 기본 0
+            float expectedPenalty = basePenalty + (80f - basePenalty) * (1f - (float)gas.CurrentAvailableGas / need);
             Expect(Mathf.Abs(gas.GetGasShortageSatisfactionPenalty() - expectedPenalty) < 0.01f,
                 $"가스 부족 감점 {gas.GetGasShortageSatisfactionPenalty():F2} (예상 {expectedPenalty:F2}, {gas.CurrentAvailableGas}/{need})");
             Expect(Satisfaction < before, $"가스 부족인데 만족도 {before:F1} → {Satisfaction:F1}");
@@ -1044,7 +1060,9 @@ namespace InfraTown.Testing
                 // 다음 달로 넘어가는 동안(이전 달 3·4주차) 앞 검사들이 남긴 적자 설정으로 켜진 경고는 세지 않는다
                 warnings = 0;
 
-                power.SetTargetPurchasedPower(power.MaxPurchasablePower); // 플레이어가 구매량을 크게 잡아 적자 (전력 20,000 + 가스 20,000원)
+                // 플레이어가 구매량을 최대치로 잡아 적자 — 구매 최대치가 인구 비례(2026-12-16)라 지원금도 유지비만큼으로 낮춤
+                eco.SetGovernmentSubsidyAmount(forecast.ExpectedMaintenance);
+                power.SetTargetPurchasedPower(power.MaxPurchasablePower);
                 gas.SetTargetPurchasedGas(gas.MaxPurchasableGas);
                 Expect(forecast.IsDeficit, $"적자가 아님 (지원금 {forecast.ExpectedSubsidy:N0}, 나갈 돈 {forecast.ExpectedOutgoing:N0})");
                 Expect(!forecast.IsWarning, $"{TimeM.CurrentWeek}주차(정산 {forecast.WeeksUntilSettlement}주 전)에 벌써 경고");
@@ -1075,31 +1093,33 @@ namespace InfraTown.Testing
             int powerTarget = power.TargetPurchasedPower, gasTarget = gas.TargetPurchasedGas;
 
             while (TimeM.CurrentWeek != TimeManager.WeeksPerMonth) AdvanceWeek();
-            power.SetTargetPurchasedPower(1000); // 10,000원
-            gas.SetTargetPurchasedGas(500);      // 5,000원
+            // 구매 최대치는 인구 비례(2026-12-16) — 인구 300명이면 전력 650·가스 350이라 그 안의 값으로
+            power.SetTargetPurchasedPower(600); // 6,000원
+            gas.SetTargetPurchasedGas(300);      // 3,000원
+            Expect(power.TargetPurchasedPower == 600 && gas.TargetPurchasedGas == 300, $"구매량 {power.TargetPurchasedPower}/{gas.TargetPurchasedGas} (최대치 {power.MaxPurchasablePower}/{gas.MaxPurchasableGas})");
             int maintenance = GameLoopManager.Instance.GetTotalMaintenanceCost();
-            // 지원금 0, 잔액 = 유지비 + 전력 10,000 + 가스 2,000 → 전력은 다 사고 가스는 200만
-            eco.ApplySaveState(new EconomySaveState { money = maintenance + 12000, requestedSubsidy = 0 });
-            Expect(forecast == null || (forecast.ExpectedPurchasedPower == 1000 && forecast.ExpectedPurchasedGas == 200),
-                $"예보 전력 {forecast?.ExpectedPurchasedPower}, 가스 {forecast?.ExpectedPurchasedGas} (1000/200)");
+            // 지원금 0, 잔액 = 유지비 + 전력 6,000 + 가스 2,000 → 전력은 다 사고 가스는 200만
+            eco.ApplySaveState(new EconomySaveState { money = maintenance + 8000, requestedSubsidy = 0 });
+            Expect(forecast == null || (forecast.ExpectedPurchasedPower == 600 && forecast.ExpectedPurchasedGas == 200),
+                $"예보 전력 {forecast?.ExpectedPurchasedPower}, 가스 {forecast?.ExpectedPurchasedGas} (600/200)");
             AdvanceWeek(); // 정산
-            Expect(power.CurrentAvailablePower == 1000, $"전력 {power.CurrentAvailablePower} (1000 — 전력 먼저)");
-            Expect(gas.CurrentAvailableGas == 200 && gas.LastPurchaseShortfall == 300, $"가스 {gas.CurrentAvailableGas}, 못 산 양 {gas.LastPurchaseShortfall} (200/300)");
+            Expect(power.CurrentAvailablePower == 600, $"전력 {power.CurrentAvailablePower} (600 — 전력 먼저)");
+            Expect(gas.CurrentAvailableGas == 200 && gas.LastPurchaseShortfall == 100, $"가스 {gas.CurrentAvailableGas}, 못 산 양 {gas.LastPurchaseShortfall} (200/100)");
             Expect(eco.CurrentMoney == 0, $"잔액 {eco.CurrentMoney:N0}");
 
-            // 전력도 다 못 사는 경우: 잔액 = 유지비 + 7,005 → 전력 700, 가스 0
+            // 전력도 다 못 사는 경우: 잔액 = 유지비 + 4,005 → 전력 400, 가스 0
             while (TimeM.CurrentWeek != TimeManager.WeeksPerMonth) AdvanceWeek();
             maintenance = GameLoopManager.Instance.GetTotalMaintenanceCost();
-            eco.ApplySaveState(new EconomySaveState { money = maintenance + 7005, requestedSubsidy = 0 });
+            eco.ApplySaveState(new EconomySaveState { money = maintenance + 4005, requestedSubsidy = 0 });
             AdvanceWeek();
-            Expect(power.CurrentAvailablePower == 700 && power.LastPurchaseShortfall == 300, $"전력 {power.CurrentAvailablePower}, 못 산 양 {power.LastPurchaseShortfall} (700/300)");
+            Expect(power.CurrentAvailablePower == 400 && power.LastPurchaseShortfall == 200, $"전력 {power.CurrentAvailablePower}, 못 산 양 {power.LastPurchaseShortfall} (400/200)");
             Expect(gas.CurrentAvailableGas == 0, $"가스 {gas.CurrentAvailableGas} (0)");
             Expect(eco.CurrentMoney == 5, $"잔액 {eco.CurrentMoney:N0} (5)");
 
             // 원래대로
             eco.ApplySaveState(new EconomySaveState { money = money, requestedSubsidy = subsidy });
-            power.SetTargetPurchasedPower(Math.Max(powerTarget, 1000));
-            gas.SetTargetPurchasedGas(Math.Max(gasTarget, 500));
+            power.SetTargetPurchasedPower(Math.Max(powerTarget, 600));
+            gas.SetTargetPurchasedGas(Math.Max(gasTarget, 300));
             power.ProcessMonthlyPowerPurchase();
             gas.ProcessMonthlyGasPurchase();
             eco.ApplySaveState(new EconomySaveState { money = money, requestedSubsidy = subsidy });
@@ -1269,7 +1289,7 @@ namespace InfraTown.Testing
             DeleteAllSlots();
             Expect(!SaveSystem.HasAnySave() && SaveSystem.GetLatestSlot() == 0, "지운 뒤에도 저장이 남아 있음");
             PlaceWithRoad("convenience_store", 40, 20, 270f); // 회전한 건물도 저장
-            EconomyManager.Instance.SetGovernmentSubsidyAmount(15100);
+            EconomyManager.Instance.SetGovernmentSubsidyAmount(8100); // 인구 300명 최대 8,600 안 (2026-12-16 지원금 5,000 + 인구×12)
             yield return Frames(1);
 
             // 불러올 슬롯에 지금 상태를, 1번·5번 슬롯에는 돈이 다른 상태를 저장 (슬롯끼리 섞이지 않는지)
@@ -1311,7 +1331,7 @@ namespace InfraTown.Testing
             string diff = _beforeSave.Diff(after);
             Expect(diff.Length == 0, $"{LoadSlot}번 슬롯을 불러온 뒤 달라짐: {diff}");
             Expect(SaveSystem.CurrentSlot == LoadSlot, $"불러온 뒤 현재 슬롯 {SaveSystem.CurrentSlot} ({LoadSlot}이어야 함)");
-            Expect(EconomyManager.Instance.GetRequestedSubsidy() == 15100, $"신청 지원금 {EconomyManager.Instance.GetRequestedSubsidy()}");
+            Expect(EconomyManager.Instance.GetRequestedSubsidy() == 8100, $"신청 지원금 {EconomyManager.Instance.GetRequestedSubsidy()}");
             var triggers = FindObjectOfType<DialogueTriggers>();
             Expect(triggers != null && triggers.StoryStarted, "이어하기 후 이야기 상태가 처음으로 돌아감");
         }
@@ -1378,6 +1398,8 @@ namespace InfraTown.Testing
             outcome.OnGameEnded += onEnd;
             outcome.OnBadStreakChanged += onBad;
 
+            // 앞 검사들에서 쌓인 나쁨 주를 비움 (2026-12-16: 패배 = 최근 24주 중 12주라 앞선 나쁨 주가 남으면 12주보다 일찍 끝남)
+            { var st = outcome.GetSaveState(); st.badHistory = ""; st.badStreakWeeks = 0; outcome.ApplySaveState(st); }
             foreach (var b in GameLoopManager.Instance.PlacedBuildings.Where(b => b != null && b.Data.category != BuildingType.Housing).ToList()) Demolish(b);
             yield return Frames(1);
             PowerManager.Instance.SetTargetPurchasedPower(0);
@@ -1396,7 +1418,7 @@ namespace InfraTown.Testing
             outcome.OnGameEnded -= onEnd;
             outcome.OnBadStreakChanged -= onBad;
             Expect(ended == GameResult.Defeat, $"결과 {ended} ({weeks}주 진행)");
-            Expect(weeks == 12 && lastBad == 12, $"{weeks}주 만에 배드엔딩, 나쁨 연속 {lastBad}주 (12주여야 함)");
+            Expect(weeks == 12 && lastBad == 12, $"{weeks}주 만에 배드엔딩, 최근 24주 중 나쁨 {lastBad}주 (12주여야 함)");
             Expect(TimeM.IsEventPaused, "엔딩 후 시간이 멈추지 않음");
 
             // 배드엔딩 = 게임 오버: 건설·철거 불가 (사용자 기획 2026-11-24)
@@ -1424,6 +1446,8 @@ namespace InfraTown.Testing
             yield return Frames(2);
             var outcome = GameOutcomeManager.Instance;
             if (!Expect(outcome != null && outcome != old && !outcome.IsGameOver, "새 엔딩 판정을 시작하지 못함")) yield break;
+            // 승리 인구 기준(2026-12-16 밸런스 1,500명)은 주택 30채(300명) 시나리오에서 닿지 않으므로 이 판정만 0으로 (기준 자체는 단위 테스트 OutcomeBalanceTests)
+            typeof(GameOutcomeManager).GetField("requiredPopulation", AnyInstance).SetValue(outcome, 0);
 
             foreach (var b in GameLoopManager.Instance.PlacedBuildings.Where(b => b != null && b.Data.buildingID == "landfill").ToList()) Demolish(b);
             yield return Frames(1);

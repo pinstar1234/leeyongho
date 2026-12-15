@@ -15,7 +15,7 @@ MonoBehaviour:
   buildingID: bus_stop
   buildingName: "\uBC84\uC2A4 \uC815\uB958\uC7A5"
   description: "\uC774\uB3D9\uC131 \uC81C\uACF5, \uB9CC\uC871\uB3C4 \uC99D\uAC00"
-  requiredPopulation: 50
+  requiredPopulation: 300
   unlockTier: 2
   easyDescription: "\uBC84\uC2A4 \uD0C0\uB294 \uACF3"
   unlockMessage: "\uC5B4\uB974\uC2E0 \uD55C \uBD84\uC774 \uBCD1\uC6D0 \uAC00\uB824\uACE0

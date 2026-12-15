@@ -371,6 +371,7 @@ namespace InfraTown.Tests
         {
             _world = new TestWorld();
             _economy = _world.CreateManager<EconomyManager>();
+            TestWorld.Invoke(_economy, "set_CurrentMoney", 10000); // 계산 기준 잔액 (시작 자금 기본값이 2026-12-16 5,000원으로 바뀜)
             _population = _world.CreateManager<PopulationManager>();
             _satisfaction = _world.CreateManager<SatisfactionManager>();
             _loop = _world.CreateManager<GameLoopManager>(callStart: true);
@@ -470,7 +471,7 @@ namespace InfraTown.Tests
         {
             var power = _world.CreateManager<PowerManager>(); // 보유 전력 0
             _loop.RegisterBuilding(_world.CreateBuilding(_world.CreateData(BuildingType.Housing, capacity: 10), 0, 0));
-            Assert.AreEqual(55f, _satisfaction.CurrentAverageSatisfaction); // 전봇대가 없어 전기 꺼진 주택 -15 (사용자 결정 2026-11-24)
+            Assert.AreEqual(45f, _satisfaction.CurrentAverageSatisfaction); // 전봇대가 없어 전기 꺼진 주택 -25 (2026-12-16 밸런스, 예전 -15)
 
             _loop.RegisterBuilding(_world.CreateBuilding(_world.CreateData(BuildingType.Facility, power: 40), 10, 10));
 
