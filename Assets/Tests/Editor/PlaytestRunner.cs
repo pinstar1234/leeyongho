@@ -223,6 +223,7 @@ namespace InfraTown.Tests.Playtest
                 int offset = 0;
                 if (sIdx > 0) int.TryParse(rest.Substring(sIdx + 1), out offset);
                 int.TryParse(sIdx > 0 ? rest.Substring(0, sIdx) : rest, out int persona);
+                if (persona > RandomPersonaLastId) { Note($"성향 {persona}: 이 세대({PersonaGeneration})에는 성향이 {RandomPersonaLastId}번까지라 건너뜀"); yield break; }
                 yield return PersonaBatch(Mathf.Clamp(persona, 1, RandomPersonaLastId), Mathf.Max(0, offset)); // PlaytestPersonas.cs — 성향별 seed 10개 (6~10은 자체 QA 2026-12-16 추가, 11~20은 무작위 성향)
                 yield break;
             }

@@ -143,8 +143,8 @@ namespace InfraTown.Tests
                 StringAssert.Contains("‘인프라’ 바로 오른쪽", sectionTexts[0].text);
                 StringAssert.Contains("마우스 왼쪽 버튼", sectionTexts[1].text);
                 StringAssert.Contains("다시 클릭", sectionTexts[2].text);
-                var stepTitle = demoGraphic.transform.Find("Step Title").GetComponentInChildren<TMP_Text>();
-                var stepDetail = demoGraphic.transform.Find("Step Detail").GetComponentInChildren<TMP_Text>();
+                var stepTitle = demoGraphic.transform.Find("Step Title").GetComponentInChildren<TMP_Text>(true); // 이 항목(철거 모드)은 단계 글자를 숨겨 두므로 꺼진 것도 찾음
+                var stepDetail = demoGraphic.transform.Find("Step Detail").GetComponentInChildren<TMP_Text>(true);
                 void AssertStep(Button topicButton, float elapsed, string expectedTitle, string expectedDetail)
                 {
                     topicButton.onClick.Invoke();

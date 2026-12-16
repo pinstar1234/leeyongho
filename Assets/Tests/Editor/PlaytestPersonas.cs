@@ -137,6 +137,27 @@ namespace InfraTown.Tests.Playtest
         /// <summary>지금 세대의 마지막 성향 번호 (11부터)</summary>
         public static int RandomPersonaLastId => PersonaGeneration <= 0 ? RandomPersonaLast : 10 + GenTraits().GetLength(0);
 
+        /// <summary>세대 gen의 무작위 성향 이름 목록 (11번부터, 보고서·테스트용). 지금 세대 설정은 되돌린다.</summary>
+        public static List<string> DescribeGeneration(int gen)
+        {
+            int keep = PersonaGeneration;
+            PersonaGeneration = gen;
+            var list = new List<string>();
+            for (int id = 11; id <= RandomPersonaLastId; id++) list.Add(RandomPersonaName(id));
+            PersonaGeneration = keep;
+            return list;
+        }
+
+        /// <summary>세대 gen의 특성 표 (행 = 성향 11번부터, 열 = 특성 14가지)</summary>
+        public static int[,] GenerationTraits(int gen)
+        {
+            int keep = PersonaGeneration;
+            PersonaGeneration = gen;
+            var t = (int[,])Traits.Clone();
+            PersonaGeneration = keep;
+            return t;
+        }
+
         private static int[,] GenTraits()
         {
             if (_genCached == PersonaGeneration && _genTraits != null) return _genTraits;
