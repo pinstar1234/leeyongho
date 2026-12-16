@@ -1,0 +1,146 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 573698dff4e94f2bbc1f86589de8387e, type: 3}
+  m_Name: FireStationMissing
+  m_EditorClassIdentifier:
+  cutsceneId: FireStationMissing
+  style: 0
+  shots:
+  - image: {fileID: 21300000, guid: 91bea49605e374d4db25be0772e1cd42, type: 3}
+    newPage: 1
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: 880983aecfbc6b4419eab994d52a5965, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: cf6cf579f89eaab47a97bc830541903b, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: a56aba3a3551c30499f94fa0a082d24a, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: f866372d300ea8d4596e924539f11e00, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: a7529669179808c47aa4750eec2463e3, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: 63ff0df48c0580e4991730a829ddd43e, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: 88c279e079e3b814080b65600e761ce5, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: 262f74e84db6af245a3af7fd27f8d7fb, type: 3}
+    newPage: 1
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: ad83e9f1e6ba324439e2e4a73d6e9bfd, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: 6a36a3ab5a9718a4ea8e48e625fafd17, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: 3b4cd75d60954494ea72455039e1b8e9, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: 9ed9eeacd3151624bab239938b2a9663, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  - image: {fileID: 21300000, guid: 081a5b1519b2ca044b4fc5f33eba3281, type: 3}
+    newPage: 0
+    pageRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 1
+      height: 1
+    autoAdvanceSeconds: 3
+  pauseGame: 1
+  playOnce: 0
+  skippable: 1

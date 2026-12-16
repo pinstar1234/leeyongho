@@ -17,8 +17,11 @@ namespace InfraTown.Power
         [SerializeField] private int pricePerPowerUnit = 10;     // 1kW당 10원
         [SerializeField] private int targetPurchasedPower = 200; // 매달 자동 구매할 전력량
 
-        [Tooltip("플레이어가 종합 현황에서 정할 수 있는 월 구매량 최대치 (슬라이더 최대값)")]
-        [SerializeField] private int maxPurchasablePower = 2000;
+        [Tooltip("월 구매량 최대치 =이 값 + 인구 × purchasablePowerPerPerson (사용자 기획 2026-12-16: 처음 200에서 인구 따라 늘어남, 지원금 최대치와 같은 방식)")]
+        [SerializeField] private int basePurchasablePower = 200;
+
+        [Tooltip("주민 1명당 늘어나는 월 구매량 최대치 (kW, 임시값 — 기획서에 없음)")]
+        [SerializeField] private float purchasablePowerPerPerson = 1.5f;
 
         [Tooltip("월 구매량 조절 단위 (kW)")]
         [SerializeField] private int purchaseStep = 10;
@@ -26,9 +29,12 @@ namespace InfraTown.Power
         [Tooltip("게임 시작 시 첫 달 전력을 바로 구매 (끄면 첫 월간 정산 전까지 전력 0)")]
         [SerializeField] private bool purchaseOnStart = true;
 
+        [Tooltip("첫 달 전력은 돈을 내지 않고 받음 (사용자 결정 2026-12-16: 시작 자금이 그대로 남게). 끄면 시작할 때 구매비를 냄")]
+        [SerializeField] private bool firstMonthFree = true;
+
         [Header("계절 소비량 (사용자 기획 2026-11-24) — 건물 소비에 더해짐")]
         [Tooltip("인구 기준 최저 소비량: 인구 100명당 (kW)")]
-        [SerializeField] private float demandPer100Population = 10f;
+        [SerializeField] private float powerPer100Population = 15f; // 2026-12-16 2차 밸런스 10 → 15 (필드 이름을 바꿔 씬에 저장된 예전 10은 안 씀)
 
         [Tooltip("최고 소비량 = 최저 × 이 배율")]
         [SerializeField] private float peakMultiplier = 2.5f;
@@ -41,7 +47,7 @@ namespace InfraTown.Power
         [SerializeField] private float totalBlackoutPenalty = 30f;
 
         [Tooltip("전봇대 망이 있을 때, 전기가 들어오지 않는 주택 1채의 만족도 감점")]
-        [SerializeField] private float unpoweredHousingPenalty = 15f;
+        [SerializeField] private float unpoweredHousePenalty = 25f; // 2026-12-16 밸런스 15 → 25 (필드 이름을 바꿔 씬에 저장된 예전 15는 안 씀)
 
         [Header("전봇대 정전 (사용자 기획 2026-11-24) — 외곽부터 중앙으로 꺼짐")]
         [Tooltip("전력이 부족해지면 전봇대 1개가 꺼지고, 부족 비율이 이 %만큼 더 늘 때마다 1개씩 더 꺼진다 (사용자 결정 2026-11-24: 5%). 전력 0이면 전부")]
@@ -57,7 +63,17 @@ namespace InfraTown.Power
         public int CurrentUsedPower => currentUsedPower;
         public int TargetPurchasedPower => targetPurchasedPower;
         public int PricePerPowerUnit => pricePerPowerUnit;
-        public int MaxPurchasablePower => maxPurchasablePower;
+        /// <summary>월 구매량 최대치 (슬라이더 최대값) = 기본 200 + 인구 × 1명당 값, purchaseStep 단위로 내림 (사용자 기획 2026-12-16)</summary>
+        public int MaxPurchasablePower => PurchaseCapUtil.Cap(basePurchasablePower, purchasablePowerPerPerson, purchaseStep);
+
+        /// <summary>플레이어가 마지막으로 정한 구매량 — 인구가 줄어 최대치가 작아지면 깎였다가 인구가 늘면 이 값까지 돌아옴</summary>
+        public int DesiredPurchasedPower => _desiredTarget;
+
+        /// <summary>슬라이더를 최대치에 둔 상태 — 인구가 늘어 최대치가 커지면 구매량도 따라감 (지원금과 같음)</summary>
+        public bool IsTargetFollowingMax => _followMax;
+
+        private int _desiredTarget = -1; // -1 = 아직 안 정함 (targetPurchasedPower를 그대로)
+        private bool _followMax;
         public int PurchaseStep => purchaseStep;
 
         /// <summary>다음 월간 정산에 드는 전력 구매 비용 (목표량 × 단가)</summary>
@@ -69,7 +85,7 @@ namespace InfraTown.Power
         /// <summary>필요 전력 중 인구·계절에 따른 양</summary>
         public int SeasonalPowerUsage => seasonalPowerUsage;
 
-        public float DemandPer100Population => demandPer100Population;
+        public float DemandPer100Population => powerPer100Population; // 예전 이름 그대로 (UI·테스트 호환)
         public float PeakMultiplier => peakMultiplier;
         public Season PeakSeason => peakSeason;
 
@@ -77,7 +93,7 @@ namespace InfraTown.Power
         public int GetSeasonalDemand(Season season)
         {
             int population = PopulationManager.Instance != null ? PopulationManager.Instance.CurrentPopulation : 0;
-            return SeasonUtil.GetSeasonalDemand(population, demandPer100Population, season, peakSeason, peakMultiplier);
+            return SeasonUtil.GetSeasonalDemand(population, powerPer100Population, season, peakSeason, peakMultiplier);
         }
 
         /// <summary>지금 인구의 계절 최저 소비량 (겨울)</summary>
@@ -140,11 +156,11 @@ namespace InfraTown.Power
         public int LastPurchaseShortfall { get; private set; }
 
         /// <summary>다음 달 구매량을 최대치 대비 비율 0~1로 (슬라이더를 비율로 쓸 때)</summary>
-        public float TargetPurchaseRatio => maxPurchasablePower > 0 ? (float)targetPurchasedPower / maxPurchasablePower : 0f;
+        public float TargetPurchaseRatio => MaxPurchasablePower > 0 ? (float)targetPurchasedPower / MaxPurchasablePower : 0f;
 
         /// <summary>다음 달 구매량을 최대치 대비 비율 0~1로 정함 (purchaseStep 단위로 맞춤)</summary>
         public void SetTargetPurchaseRatio(float ratio) =>
-            SetTargetPurchasedPower(Mathf.RoundToInt(Mathf.Clamp01(ratio) * Mathf.Max(0, maxPurchasablePower)));
+            SetTargetPurchasedPower(Mathf.RoundToInt(Mathf.Clamp01(ratio) * Mathf.Max(0, MaxPurchasablePower)));
 
         public event Action<int, int> OnPowerDataChanged; // (사용 전력, 보유 전력)
         public event Action<int, int> OnTargetPowerChanged; // (다음 달 구매량, 월 구매 비용)
@@ -181,13 +197,25 @@ namespace InfraTown.Power
 
             seasonalPowerUsage = GetSeasonalDemand(CurrentSeason);
             currentUsedPower = buildingPowerUsage + seasonalPowerUsage;
+            if (!_restoredFromSave) RefreshPurchaseCap(); // 인구 비례 최대치 안으로 (씬 값이 더 크면 깎음)
 
             // 이어하기로 저장 상태를 이미 되돌렸으면 첫 달 구매를 하지 않음 (Start가 세이브 적용보다 늦게 돌 때 — GasManager와 같음)
             if (purchaseOnStart && !_restoredFromSave)
             {
-                ProcessMonthlyPowerPurchase();
+                if (firstMonthFree) GrantFirstMonthPower();
+                else ProcessMonthlyPowerPurchase();
             }
         }
+
+        /// <summary>첫 달 전력을 무료로 받음 (구매량만큼, 돈은 그대로). 둘째 달부터는 월간 정산에서 구매비를 냄</summary>
+        public void GrantFirstMonthPower()
+        {
+            currentAvailablePower = targetPurchasedPower;
+            LastPurchaseShortfall = 0;
+            EvaluatePowerSupply();
+        }
+
+        public bool FirstMonthFree => firstMonthFree;
 
         private bool _restoredFromSave;
 
@@ -203,7 +231,35 @@ namespace InfraTown.Power
 
         private void HandleSeasonChanged(Season season) => RefreshSeasonalUsage();
 
-        private void HandlePopulationChanged(int current, int max) => RefreshSeasonalUsage();
+        private void HandlePopulationChanged(int current, int max)
+        {
+            bool capChanged = RefreshPurchaseCap();
+            int before = seasonalPowerUsage;
+            RefreshSeasonalUsage();
+            // 계절 소비량은 그대로인데 최대치만 바뀌었으면 슬라이더(종합 현황)가 다시 그리도록 알림
+            if (capChanged && before == seasonalPowerUsage) OnPowerDataChanged?.Invoke(currentUsedPower, currentAvailablePower);
+        }
+
+        private int _lastCap = -1;
+
+        /// <summary>
+        /// 인구가 바뀌어 최대치가 바뀌면 구매량을 맞춤: 최대치보다 크면 깎고(정한 값은 기억), 작아졌던 값은 정한 값까지 되돌리고,
+        /// 최대치에 뒀으면 따라간다. 최대치가 바뀌었으면 true
+        /// </summary>
+        public bool RefreshPurchaseCap()
+        {
+            int cap = MaxPurchasablePower;
+            if (cap == _lastCap) return false;
+            _lastCap = cap;
+            int desired = _followMax ? cap : (_desiredTarget >= 0 ? _desiredTarget : targetPurchasedPower);
+            int next = Mathf.Min(desired, cap);
+            if (next != targetPurchasedPower)
+            {
+                targetPurchasedPower = next;
+                OnTargetPowerChanged?.Invoke(targetPurchasedPower, MonthlyPurchaseCost);
+            }
+            return true;
+        }
 
         /// <summary>
         /// 지금 인구·계절로 인구 계절 소비량을 다시 계산. 바뀌었으면 정전 판정 + OnPowerDataChanged
@@ -219,14 +275,15 @@ namespace InfraTown.Power
 
         /// <summary>
         /// 다음 월간 정산부터 매달 구매할 전력량 설정 (종합 현황 슬라이더).
-        /// 0 ~ maxPurchasablePower, purchaseStep 단위로 맞춘다. 이번 달 보유 전력은 바뀌지 않는다.
+        /// 0 ~ MaxPurchasablePower(인구 비례), purchaseStep 단위로 맞춘다. 이번 달 보유 전력은 바뀌지 않는다.
         /// </summary>
         public void SetTargetPurchasedPower(int amount)
         {
-            int step = Mathf.Max(1, purchaseStep);
-            int clamped = Mathf.Clamp(amount, 0, Mathf.Max(0, maxPurchasablePower));
-            targetPurchasedPower = Mathf.RoundToInt((float)clamped / step) * step;
-            if (targetPurchasedPower > maxPurchasablePower) targetPurchasedPower -= step;
+            int cap = MaxPurchasablePower;
+            _lastCap = cap;
+            targetPurchasedPower = PurchaseCapUtil.Snap(amount, cap, purchaseStep);
+            _desiredTarget = targetPurchasedPower;
+            _followMax = targetPurchasedPower >= cap && cap > 0;
 
             OnTargetPowerChanged?.Invoke(targetPurchasedPower, MonthlyPurchaseCost);
             OnPowerDataChanged?.Invoke(currentUsedPower, currentAvailablePower);
@@ -257,6 +314,9 @@ namespace InfraTown.Power
         {
             targetPurchasedPower = targetPurchasedPower,
             currentAvailablePower = currentAvailablePower,
+            desiredPurchasedPower = Mathf.Max(0, _desiredTarget),
+            hasDesiredPower = _desiredTarget >= 0,
+            followMaxPower = _followMax,
         };
 
         /// <summary>저장된 이번 달 보유 전력·다음 달 구매량으로 되돌림 (사용량은 건물에서 다시 계산, 시작 시 구매는 덮어씀)</summary>
@@ -264,7 +324,11 @@ namespace InfraTown.Power
         {
             if (s == null) return;
             _restoredFromSave = true;
-            targetPurchasedPower = Mathf.Clamp(s.targetPurchasedPower, 0, Mathf.Max(0, maxPurchasablePower));
+            // 인구를 먼저 되돌린 뒤라 최대치는 저장 당시와 같음 (SaveSystem 순서: 인구 → 전력 → 가스)
+            _lastCap = MaxPurchasablePower;
+            targetPurchasedPower = Mathf.Clamp(s.targetPurchasedPower, 0, Mathf.Max(0, _lastCap));
+            _desiredTarget = s.hasDesiredPower ? Mathf.Max(0, s.desiredPurchasedPower) : -1; // 예전 저장 파일 → 구매량 그대로
+            _followMax = s.followMaxPower;
             currentAvailablePower = Mathf.Max(0, s.currentAvailablePower);
             seasonalPowerUsage = GetSeasonalDemand(CurrentSeason);
             currentUsedPower = buildingPowerUsage + seasonalPowerUsage;
@@ -425,12 +489,12 @@ namespace InfraTown.Power
         public float GetPowerBlackoutSatisfactionPenalty() => IsTotalBlackout ? totalBlackoutPenalty : 0f;
 
         /// <summary>
-        /// 주택 1채에 적용되는 정전 감점: 전기가 들어오지 않으면 unpoweredHousingPenalty (전면 정전 때는 마을 전체 감점만 적용해 겹치지 않게 0)
+        /// 주택 1채에 적용되는 정전 감점: 전기가 들어오지 않으면 unpoweredHousePenalty (전면 정전 때는 마을 전체 감점만 적용해 겹치지 않게 0)
         /// </summary>
         public float GetHousingPowerPenalty(BuildingInstance housing)
         {
             if (IsTotalBlackout) return 0f;
-            return IsHousingPowered(housing) ? 0f : unpoweredHousingPenalty;
+            return IsHousingPowered(housing) ? 0f : unpoweredHousePenalty;
         }
     }
 }

@@ -59,7 +59,7 @@ namespace InfraTown.UI
                     _powerHeadingColor, ref _powerShortage);
             var gas = GasManager.Instance;
             if (gas != null)
-                UpdateShortage(gasHeading, "가스", "", gas.CurrentUsedGas - gas.CurrentAvailableGas,
+                UpdateShortage(gasHeading, "가스", " kg", gas.CurrentUsedGas - gas.CurrentAvailableGas,
                     _gasHeadingColor, ref _gasShortage);
         }
 
@@ -115,14 +115,14 @@ namespace InfraTown.UI
             {
                 int count = buildingManager.DragValidCount;
                 int blocked = buildingManager.DragCells.Count - count;
-                title = $"{data.buildingName} · {count}개 · 총 {buildingManager.DragTotalCost:N0}원";
+                title = $"{data.buildingName} / {count}개 / 총 {BuildingManager.FormatBuildingCost(buildingManager.DragTotalCost)}";
                 detail = blocked == 0 && count > 0 ? "마우스를 놓으면 건설해요." :
                     count == 0 ? "이 범위에는 지을 수 없어요." : $"{blocked}곳에는 지을 수 없어요.";
                 icon = blocked == 0 && count > 0 ? checkIcon : warningIcon;
             }
             else
             {
-                title = $"{data.buildingName} · {data.constructionCost:N0}원";
+                title = $"{data.buildingName} / {BuildingManager.FormatBuildingCost(data.constructionCost)}";
                 var cell = LightweightGridManager.Instance?.HoveredGridPos ?? new Vector2Int(-1, -1);
                 if (cell.x < 0 || cell.y < 0) detail = "지을 곳에 마우스를 올려 보세요.";
                 else
@@ -148,7 +148,7 @@ namespace InfraTown.UI
             shortage = Mathf.Max(0, shortage);
             if (shortage == previousShortage) return;
             previousShortage = shortage;
-            heading.text = shortage == 0 ? resource : $"{resource} · {shortage:N0}{unit} 부족";
+            heading.text = shortage == 0 ? resource : $"{resource} / {shortage:N0}{unit} 부족";
             heading.color = shortage == 0 ? normalColor : Warning;
         }
 

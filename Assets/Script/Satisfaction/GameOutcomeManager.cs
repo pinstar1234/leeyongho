@@ -40,8 +40,8 @@ namespace InfraTown.Core
         [Tooltip("'좋음' 비율 기준을 연속으로 유지해야 하는 주 수 (4주 = 1달)")]
         [SerializeField] private int requiredGoodStreakWeeks = TimeManager.WeeksPerMonth;
 
-        [Tooltip("필요 인구 수 (기획 확정 전 0)")]
-        [SerializeField] private int requiredPopulation = 0;
+        [Tooltip("필요 인구 수 (사용자 결정 2026-12-16 밸런스: 1,500명, 임시값 — 기획서에 수치 없음)")]
+        [SerializeField] private int requiredVictoryPopulation = 1500; // 2026-12-16 자체 QA 9회차: 1,200 시험은 효과 없어 1,500 유지, 필드 이름을 바꿔 2Park 1 씬에 저장된 0을 무시
 
         [Tooltip("인프라 정상화에 필요한 필수 시설")]
         [SerializeField] private List<ServiceType> requiredServices = new List<ServiceType>
@@ -50,8 +50,32 @@ namespace InfraTown.Core
         };
 
         [Header("패배 조건")]
-        [Tooltip("마을 만족도 '나쁨'이 이 주 수만큼 연속되면 패배 (일반 모드 12주 = 3달)")]
+        [Tooltip("최근 defeatWindowWeeks 주 중 마을 만족도 '나쁨'(평균 ≤ 기준)인 주가 이만큼 쌓이면 패배 (12주 = 3달). 2026-12-16 사용자 결정: 예전 '12주 연속' → '최근 24주 중 12주'")]
         [SerializeField] private int defeatBadStreakWeeks = 3 * TimeManager.WeeksPerMonth;
+
+        [Tooltip("나쁨 주를 세는 최근 기간 (24주 = 6달, 사용자 결정 2026-12-16). 이 기간을 지난 나쁨 주는 빠진다")]
+        [SerializeField] private int defeatWindowWeeks = 6 * TimeManager.WeeksPerMonth;
+
+        public int DefeatWindowWeeks => defeatWindowWeeks;
+
+        // 최근 판정한 주의 나쁨 여부 (오래된 것부터, 최대 defeatWindowWeeks개). 유예 중인 주는 넣지 않는다
+        private readonly List<bool> _badHistory = new List<bool>();
+        // _badHistory와 같은 주마다: 그 주 원인별 감점(나쁨 주만, 아니면 0)과 돈이 모자라 다 못 샀는지 — 배드엔딩 팁용
+        private readonly List<PenaltyBreakdown> _badCauses = new List<PenaltyBreakdown>();
+        private readonly List<bool> _moneyShort = new List<bool>();
+
+        /// <summary>배드엔딩 원인 (엔딩 전 None). 엔딩 화면 UI는 DefeatTip을 한 줄로 보여 주면 된다 (2026-12-16)</summary>
+        public DefeatCause DefeatCause { get; private set; }
+        /// <summary>배드엔딩 이유 한 줄 팁 (엔딩 전 빈 문자열)</summary>
+        public string DefeatTip { get; private set; } = "";
+
+        [Tooltip("마을 평균 만족도가 이 값 이하인 주를 패배 위험(나쁨 연속)으로 센다 (사용자 결정 2026-12-16 밸런스: 30 → 40). 주택별 좋음/나쁨 표시는 SatisfactionManager 기준 그대로")]
+        [SerializeField] private float defeatSatisfactionThreshold = 40f;
+
+        public float DefeatSatisfactionThreshold => defeatSatisfactionThreshold;
+
+        /// <summary>지금 마을이 패배 위험 상태인지 (평균 만족도 ≤ 기준)</summary>
+        public bool IsInDefeatDanger => SatisfactionManager.Instance != null && SatisfactionManager.Instance.CurrentAverageSatisfaction <= defeatSatisfactionThreshold;
 
         [Header("엔딩 화면 UI가 없을 때")]
         [Tooltip("해피엔딩에서 끝내기/계속하기를 고를 UI(OnGameEnded 구독자, 대화 트리거 제외)가 없으면 자동으로 '계속하기' — " +
@@ -72,6 +96,7 @@ namespace InfraTown.Core
 
         public int WeeksElapsed { get; private set; }
         public int GoodStreakWeeks { get; private set; }
+        /// <summary>최근 DefeatWindowWeeks 주 중 나쁨 주 수 (이름은 예전 '연속 주 수' 그대로 — UI 호환). DefeatBadStreakWeeks에 닿으면 패배</summary>
         public int BadStreakWeeks { get; private set; }
         public GameResult Result { get; private set; } = GameResult.None;
 
@@ -101,7 +126,7 @@ namespace InfraTown.Core
         public int VictoryWeeks => victoryYears * WeeksPerYear;
         public int RequiredGoodStreakWeeks => requiredGoodStreakWeeks;
         public float RequiredGoodRatio => requiredGoodRatio;
-        public int RequiredPopulation => requiredPopulation;
+        public int RequiredPopulation => requiredVictoryPopulation;
         public int DefeatBadStreakWeeks => defeatBadStreakWeeks;
         public IReadOnlyList<ServiceType> RequiredServices => requiredServices;
 
@@ -177,11 +202,18 @@ namespace InfraTown.Core
 
             var satisfaction = SatisfactionManager.Instance;
 
-            // 패배: 마을 평균 '나쁨' 연속 주 수 (유예 중엔 증가도 초기화도 하지 않음)
+            // 패배: 최근 defeatWindowWeeks 주 중 '나쁨' 주 수 (유예 중인 주는 세지 않고 기록도 그대로)
             int previousBad = BadStreakWeeks;
-            bool isBad = satisfaction != null && satisfaction.CurrentState == SatisfactionState.Bad;
-            if (!isBad) BadStreakWeeks = 0;
-            else if (!IsDefeatGraceActive) BadStreakWeeks++;
+            bool isBad = satisfaction != null && satisfaction.CurrentAverageSatisfaction <= defeatSatisfactionThreshold;
+            if (!IsDefeatGraceActive)
+            {
+                _badHistory.Add(isBad);
+                _badCauses.Add(isBad && satisfaction != null ? satisfaction.LastPenaltyBreakdown : default);
+                _moneyShort.Add(isBad && IsMoneyShortNow());
+                int window = Mathf.Max(1, defeatWindowWeeks);
+                while (_badHistory.Count > window) { _badHistory.RemoveAt(0); if (_badCauses.Count > 0) _badCauses.RemoveAt(0); if (_moneyShort.Count > 0) _moneyShort.RemoveAt(0); }
+            }
+            BadStreakWeeks = CountBad();
 
             if (BadStreakWeeks != previousBad)
             {
@@ -213,7 +245,7 @@ namespace InfraTown.Core
             return WeeksElapsed >= VictoryWeeks
                    && GoodStreakWeeks >= requiredGoodStreakWeeks
                    && IsInfrastructureNormalized()
-                   && CurrentPopulation >= requiredPopulation;
+                   && CurrentPopulation >= requiredVictoryPopulation;
         }
 
         /// <summary>
@@ -251,11 +283,104 @@ namespace InfraTown.Core
             if (source != null) _graceSources.Remove(source);
         }
 
+        private int CountBad()
+        {
+            int n = 0;
+            foreach (bool b in _badHistory) if (b) n++;
+            return n;
+        }
+
+        /// <summary>최근 나쁨 기록을 '0'/'1' 문자열로 (오래된 것부터)</summary>
+        private string EncodeHistory()
+        {
+            var chars = new char[_badHistory.Count];
+            for (int i = 0; i < chars.Length; i++) chars[i] = _badHistory[i] ? '1' : '0';
+            return new string(chars);
+        }
+
+        /// <summary>저장된 기록을 되살림. 기록이 없는 예전 저장 파일(12주 연속 방식)은 연속 주 수만큼 최근 주를 나쁨으로</summary>
+        private void RestoreHistory(string encoded, int legacyStreak)
+        {
+            _badHistory.Clear(); _badCauses.Clear(); _moneyShort.Clear();
+            int window = Mathf.Max(1, defeatWindowWeeks);
+            if (!string.IsNullOrEmpty(encoded))
+            {
+                foreach (char c in encoded) _badHistory.Add(c == '1');
+            }
+            else
+            {
+                for (int i = 0; i < legacyStreak; i++) _badHistory.Add(true);
+            }
+            while (_badHistory.Count > window) _badHistory.RemoveAt(0);
+            for (int i = 0; i < _badHistory.Count; i++) { _badCauses.Add(default); _moneyShort.Add(false); } // 원인 기록은 저장하지 않음 (팁은 그 뒤 나쁨 주로)
+        }
+
+        /// <summary>지난 정산에서 돈이 모자라 유지비를 다 못 냈거나 전력·가스를 정한 만큼 못 샀는지</summary>
+        /// <summary>돈 때문에 졌을 때 무엇이 돈을 먹었는지 (유지비 / 전력·가스 과다 구매 / 그 밖) — 엔딩 UI나 테스트용</summary>
+        public MoneyShortReason DefeatMoneyReason { get; private set; }
+
+        private static MoneyShortReason PickMoneyReasonNow()
+        {
+            var eco = InfraTown.Economy.EconomyManager.Instance;
+            var power = InfraTown.Power.PowerManager.Instance;
+            var gas = InfraTown.Gas.GasManager.Instance;
+            int maintenance = GameLoopManager.Instance != null ? GameLoopManager.Instance.GetTotalMaintenanceCost() : 0;
+            int subsidy = eco != null ? eco.GetMaxEligibleSubsidy() : 0;
+            return DefeatTips.PickMoneyReason(maintenance, subsidy,
+                power != null ? power.TargetPurchasedPower : 0, power != null ? power.NextMonthExpectedUsage : 0,
+                gas != null ? gas.TargetPurchasedGas : 0, gas != null ? gas.NextMonthExpectedUsage : 0);
+        }
+
+        private static bool IsMoneyShortNow()
+        {
+            var eco = InfraTown.Economy.EconomyManager.Instance;
+            var power = InfraTown.Power.PowerManager.Instance;
+            var gas = InfraTown.Gas.GasManager.Instance;
+            return (eco != null && eco.LastUnpaidMaintenance > 0)
+                   || (power != null && power.LastPurchaseShortfall > 0)
+                   || (gas != null && gas.LastPurchaseShortfall > 0);
+        }
+
+        /// <summary>최근 나쁨 주들 동안 가장 많이 깎은 원인으로 배드엔딩 팁을 만든다 (사용자 기획 2026-12-16)</summary>
+        private void BuildDefeatTip()
+        {
+            var sum = new PenaltyBreakdown();
+            int moneyShortWeeks = 0, badWeeks = 0;
+            for (int i = 0; i < _badHistory.Count; i++)
+            {
+                if (!_badHistory[i]) continue;
+                badWeeks++;
+                if (i < _badCauses.Count) sum.Add(_badCauses[i]);
+                if (i < _moneyShort.Count && _moneyShort[i]) moneyShortWeeks++;
+            }
+            // 기록이 없으면(불러온 직후 등) 지금 상태로
+            if (badWeeks == 0 || (sum.missingFacilities + sum.gas + sum.power + sum.nimby + sum.overCapacity) <= 0.01f)
+            {
+                if (SatisfactionManager.Instance != null) sum = SatisfactionManager.Instance.LastPenaltyBreakdown;
+                moneyShortWeeks = IsMoneyShortNow() ? 1 : 0; badWeeks = 1;
+            }
+            DefeatCause = DefeatTips.Pick(sum, moneyShortWeeks * 2 >= badWeeks && moneyShortWeeks > 0);
+
+            var missing = new List<ServiceType>();
+            var service = ServiceAccessibilityManager.Instance;
+            if (service != null) foreach (var t in requiredServices) if (service.IsServiceMissing(t)) missing.Add(t);
+            DefeatTip = DefeatTips.GetTip(DefeatCause, missing);
+            if (DefeatCause == DefeatCause.Money)
+            {
+                // 무엇이 돈을 먹었는지에 맞춰 팁을 고름 (자체 QA 2026-12-16)
+                DefeatMoneyReason = PickMoneyReasonNow();
+                DefeatTip = DefeatTips.GetMoneyTip(DefeatMoneyReason);
+            }
+            else DefeatMoneyReason = MoneyShortReason.General;
+            Debug.Log($"[GameOutcomeManager] 배드엔딩 원인 {DefeatCause} — {DefeatTip}");
+        }
+
         // ─── 세이브 ───
 
         public InfraTown.Save.OutcomeSaveState GetSaveState() => new InfraTown.Save.OutcomeSaveState
         {
             weeksElapsed = WeeksElapsed, goodStreakWeeks = GoodStreakWeeks, badStreakWeeks = BadStreakWeeks, result = (int)Result,
+            badHistory = EncodeHistory(), defeatCause = (int)DefeatCause, defeatTip = DefeatTip,
             freePlay = IsFreePlay,
         };
 
@@ -265,10 +390,13 @@ namespace InfraTown.Core
             if (s == null) return;
             WeeksElapsed = Mathf.Max(0, s.weeksElapsed);
             GoodStreakWeeks = Mathf.Max(0, s.goodStreakWeeks);
-            BadStreakWeeks = Mathf.Max(0, s.badStreakWeeks);
+            RestoreHistory(s.badHistory, Mathf.Max(0, s.badStreakWeeks));
+            BadStreakWeeks = CountBad();
             Result = Enum.IsDefined(typeof(GameResult), s.result) ? (GameResult)s.result : GameResult.None;
             IsFreePlay = s.freePlay && Result == GameResult.Victory;
-            if (IsFreePlay) BadStreakWeeks = 0;
+            if (IsFreePlay) { _badHistory.Clear(); _badCauses.Clear(); _moneyShort.Clear(); BadStreakWeeks = 0; }
+            DefeatCause = Result == GameResult.Defeat && Enum.IsDefined(typeof(DefeatCause), s.defeatCause) ? (DefeatCause)s.defeatCause : DefeatCause.None;
+            DefeatTip = Result == GameResult.Defeat ? (s.defeatTip ?? "") : "";
             if (TimeManager.Instance != null)
                 _lastDate = (TimeManager.Instance.CurrentYear, TimeManager.Instance.CurrentMonth, TimeManager.Instance.CurrentWeek);
             // 게임 오버거나 해피엔딩 선택 전이면 계속 멈춤, 그 밖(진행 중·계속하기)은 멈춤 해제
@@ -299,6 +427,7 @@ namespace InfraTown.Core
         {
             if (!IsVictoryChoicePending) return false;
             IsFreePlay = true;
+            _badHistory.Clear(); _badCauses.Clear(); _moneyShort.Clear();
             if (BadStreakWeeks != 0)
             {
                 BadStreakWeeks = 0;
@@ -330,6 +459,7 @@ namespace InfraTown.Core
         private void EndGame(GameResult result)
         {
             Result = result;
+            if (result == GameResult.Defeat) BuildDefeatTip();
             IsFreePlay = false;
             TimeManager.Instance?.RequestEventPause(this);
             // 게임 오버면 건설 모드도 끝냄 (미리보기가 남아 클릭으로 설치되지 않도록)

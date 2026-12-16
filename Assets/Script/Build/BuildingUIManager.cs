@@ -1,9 +1,10 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using InfraTown.Building;
+using InfraTown.Grid;
 using InfraTown.Satisfaction;
 using InfraTown.Services;
 using DG.Tweening;
@@ -50,6 +51,7 @@ namespace InfraTown.UI
 
         /// <summary>인프라(도로·전신주) 카테고리 버튼 (씬에 없으면 자동으로 만든 복제 버튼)</summary>
         public Button InfrastructureButton => btnInfrastructure;
+        internal DemolitionConfirmation DemolitionConfirmationUI => demolitionConfirmation;
 
         [Header("Sub Buttons (크기 선택 버튼)")]
         [SerializeField] private Button smallButton;   // Small (1x1)[cite: 18]
@@ -69,6 +71,8 @@ namespace InfraTown.UI
         public Button btnCloseInfo; //[cite: 18]
 
         private BuildingInstance _selectedBuilding; //[cite: 18]
+        private LightweightGridManager _grid;
+        private int _buildingSelectionFrame = -1;
         private Camera _mainCamera; //[cite: 18]
 
         private BuildingType _currentSelectedCategory = BuildingType.Facility; //[cite: 18]
@@ -203,7 +207,14 @@ namespace InfraTown.UI
             if (btnDemolish != null) btnDemolish.onClick.AddListener(DemolishSelectedBuilding); //[cite: 18]
             if (btnCloseInfo != null) btnCloseInfo.onClick.AddListener(CloseAllUI); //[cite: 18]
 
+            _grid = LightweightGridManager.Instance;
+            if (_grid != null) _grid.OnGridClicked += DismissActionsOnEmptyTile;
             CloseAllUI(); //[cite: 18]
+        }
+
+        private void OnDestroy()
+        {
+            if (_grid != null) _grid.OnGridClicked -= DismissActionsOnEmptyTile;
         }
 
         public void CancelConstruction()
@@ -304,7 +315,7 @@ namespace InfraTown.UI
         {
             _isBuildMenuOpen = true; //[cite: 18]
             _buildMenuSequence?.Kill(); //[cite: 18]
-            _buildMenuSequence = DOTween.Sequence(); //[cite: 18]
+            _buildMenuSequence = DOTween.Sequence().SetUpdate(true); // 시간 정지 중에도 (자체 QA 2026-12-16)
 
             buildSubMenuPanel.SetActive(true); //[cite: 18]
 
@@ -340,7 +351,7 @@ namespace InfraTown.UI
             _isBuildMenuOpen = false; //[cite: 18]
 
             _buildMenuSequence?.Kill(); //[cite: 18]
-            _buildMenuSequence = DOTween.Sequence(); //[cite: 18]
+            _buildMenuSequence = DOTween.Sequence().SetUpdate(true); // 시간 정지 중에도 (자체 QA 2026-12-16)
 
             for (int i = 0; i < _subButtonRects.Count; i++) //[cite: 18]
             {
@@ -436,16 +447,32 @@ namespace InfraTown.UI
                 return;
             }
             _selectedBuilding = building; //[cite: 18]
+            _buildingSelectionFrame = Time.frameCount;
             if (infoPanel != null) infoPanel.SetActive(false); //[cite: 18]
 
             if (actionPanel != null) //[cite: 18]
             {
+                actionPanel.transform.DOKill();
                 actionPanel.SetActive(true);
                 actionPanel.transform.position = _mainCamera.WorldToScreenPoint(building.transform.position);
                 actionPanel.transform.localScale = Vector3.zero;
                 // SetUpdate(true): 시간이 멈춰 있어도(튜토리얼·일시정지) 열림 — 없으면 크기 0인 채 안 보였음 (2026-11-26, 사용자 2회 확인)
                 actionPanel.transform.DOScale(Vector3.one, 0.3f).SetEase(Ease.OutBack).SetUpdate(true);
             }
+        }
+
+        private void DismissActionsOnEmptyTile(Vector2Int cell)
+        {
+            if (!isActiveAndEnabled || actionPanel == null || !actionPanel.activeInHierarchy) return;
+
+            // 높이가 있는 건물을 누르면 같은 입력의 그리드 광선은 뒤쪽 빈 칸에 닿을 수 있다.
+            if (_buildingSelectionFrame == Time.frameCount) return;
+
+            var buildings = BuildingManager.Instance;
+            if (buildings == null || buildings.GetBuildingAt(cell) != null) return;
+
+            _selectedBuilding = null;
+            HidePanel(actionPanel);
         }
 
         private void ShowInfoPanel()
@@ -476,14 +503,14 @@ namespace InfraTown.UI
             {
                 if (txtCategory != null) txtCategory.text = GetCategoryName(data.category);
                 if (txtPower != null) txtPower.text = $"{data.requiredPower} kW";
-                if (txtCost != null) txtCost.text = $"{data.constructionCost:N0} 원";
-                txtMonthlyCost.text = $"{data.maintenanceCost:N0} 원";
+                if (txtCost != null) txtCost.text = BuildingManager.FormatBuildingCost(data.constructionCost);
+                txtMonthlyCost.text = BuildingManager.FormatBuildingCost(data.maintenanceCost);
             }
             else
             {
                 if (txtCategory != null) txtCategory.text = $"<b>분류:</b> {GetCategoryName(data.category)}";
                 if (txtPower != null) txtPower.text = $"<b>전력 소비:</b> {data.requiredPower} kW";
-                if (txtCost != null) txtCost.text = $"<b>유지비:</b> {data.maintenanceCost:N0}원/월\n<b>건설비:</b> {data.constructionCost:N0}원";
+                if (txtCost != null) txtCost.text = $"<b>유지비:</b> {BuildingManager.FormatBuildingCost(data.maintenanceCost)}/월\n<b>건설비:</b> {BuildingManager.FormatBuildingCost(data.constructionCost)}";
             }
             if (txtDescription != null)
             {
@@ -496,13 +523,13 @@ namespace InfraTown.UI
             if (infoPanelCanvasGroup != null) //[cite: 18]
             {
                 infoPanelCanvasGroup.alpha = 0f;
-                infoPanelCanvasGroup.DOFade(1f, 0.25f);
+                infoPanelCanvasGroup.DOFade(1f, 0.25f).SetUpdate(true);
             }
 
             if (infoPanel != null) //[cite: 18]
             {
                 infoPanel.transform.localScale = Vector3.one * 0.8f;
-                infoPanel.transform.DOScale(Vector3.one, 0.4f).SetEase(Ease.OutBack);
+                infoPanel.transform.DOScale(Vector3.one, 0.4f).SetEase(Ease.OutBack).SetUpdate(true); // 자체 QA 2026-12-16: 시간이 멈춘·느린 동안에도 다 열리게 (작업 창과 같음)
             }
         }
 
@@ -520,8 +547,8 @@ namespace InfraTown.UI
             {
                 float score = housing.CurrentSatisfaction;
                 var state = SatisfactionManager.Instance?.GetState(score);
-                string stateLabel = state == SatisfactionState.Good ? " · 좋음" :
-                    state == SatisfactionState.Bad ? " · 나쁨" : state.HasValue ? " · 보통" : "";
+                string stateLabel = state == SatisfactionState.Good ? " / 좋음" :
+                    state == SatisfactionState.Bad ? " / 나쁨" : state.HasValue ? " / 보통" : "";
                 text.AppendLine($"주민 만족도  {score:0.#}%{stateLabel}");
             }
 

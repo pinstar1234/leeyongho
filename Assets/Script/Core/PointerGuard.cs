@@ -24,7 +24,11 @@ namespace InfraTown.Core
             if (OverrideForTests != null) return OverrideForTests();
             // InfraTown.EventSystem 네임스페이스와 이름이 겹치므로 전체 이름으로 씀
             var eventSystem = UnityEngine.EventSystems.EventSystem.current;
-            return eventSystem != null && eventSystem.IsPointerOverGameObject();
+            if (eventSystem == null) return false;
+
+            return UnityEngine.Input.touchCount > 0
+                ? eventSystem.IsPointerOverGameObject(UnityEngine.Input.GetTouch(0).fingerId)
+                : eventSystem.IsPointerOverGameObject();
         }
     }
 }

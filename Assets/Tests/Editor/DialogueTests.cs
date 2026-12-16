@@ -206,7 +206,7 @@ namespace InfraTown.Tests
         {
             Start();
             Assert.AreEqual(1, _played.Count);
-            Assert.AreEqual("살 곳이 부족해요.", _dialogue.GetCurrentText());
+            StringAssert.Contains("\"살 곳이 부족해요.\"", _dialogue.GetCurrentText(), "비서가 주민 말을 전함");
         }
 
         [Test]
@@ -219,7 +219,7 @@ namespace InfraTown.Tests
             _population.AddPopulation(50);
 
             Assert.AreEqual(1, _played.Count);
-            Assert.AreEqual("휴지 하나 사려면 읍내까지 가야 해요.", _dialogue.GetCurrentText());
+            StringAssert.Contains("\"휴지 하나 사려면 읍내까지 가야 해요.\"", _dialogue.GetCurrentText());
             _dialogue.Next();
             StringAssert.Contains("편의점", _dialogue.GetCurrentText());
         }
@@ -235,7 +235,7 @@ namespace InfraTown.Tests
         }
 
         [Test]
-        public void 나쁨이_경고_주수가_되면_안내원이_경고한다()
+        public void 나쁨이_경고_주수가_되면_비서가_경고한다()
         {
             var outcome = _world.CreateManager<GameOutcomeManager>();
             Start();
@@ -251,9 +251,9 @@ namespace InfraTown.Tests
             handler?.Invoke(4, 12);
 
             Assert.AreEqual(1, _played.Count);
-            Assert.AreEqual("안내원", _dialogue.CurrentLine.speaker);
-            StringAssert.Contains("4주째", _dialogue.GetCurrentText());
-            StringAssert.Contains("8주 안에", _dialogue.GetCurrentText());
+            Assert.AreEqual("비서", _dialogue.CurrentLine.speaker);
+            StringAssert.Contains("4주", _dialogue.GetCurrentText()); // 2026-12-16 '최근 6달 중 나쁨 4주' 문구
+            StringAssert.Contains("8주 더", _dialogue.GetCurrentText());
         }
     }
 }

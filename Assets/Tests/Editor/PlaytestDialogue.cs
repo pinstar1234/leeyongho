@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -73,6 +74,8 @@ namespace InfraTown.Tests.Playtest
             SetPortrait(characters, "이장님", chief);
             SetPortrait(characters, "주민", couple);
             SetPortrait(characters, "꼬마", kid);
+            SetPortrait(characters, "마을 꼬마", kid);
+            SetPortrait(characters, "젊은 부부", couple);
             Note($"테스트용 초상화(메모리만): 이장님 = 이장.png, 주민 = 젊은 부부.png, 꼬마 = 마을 꼬마.png " +
                  $"({(chief != null && kid != null && couple != null ? "모두 불러옴" : "일부 없음")})");
 
@@ -89,6 +92,7 @@ namespace InfraTown.Tests.Playtest
             yield return DialogueSkipButtonCheck(dlg, time);
             yield return ComicThenDialogueCheck(dlg, cut, time);
             yield return WeekSkipInterruptCheck(dlg, time);
+            yield return CharacterShowcase(dlg);
 
             Unsubscribe(dlg, cut);
             if (_view != null) UnityEngine.Object.Destroy(_view.root);
@@ -126,7 +130,7 @@ namespace InfraTown.Tests.Playtest
             Check("대화 중에는 날짜가 넘어가지 않음 (1.75초 대기)", WeekIndex(time) == weekBefore, $"{weekBefore} → {WeekIndex(time)}");
 
             // 한 줄씩: 출력 중 넘기기 = 한 번에 / 다 나온 뒤 넘기기 = 다음 줄
-            bool revealOk = true, nextOk = true, colorOk = true, playerOk = false;
+            bool revealOk = true, nextOk = true, colorOk = true, playerOk = false, heroHideOk = true, breakOk = true; int heroLines = 0, multiSentence = 0;
             bool shotRight = false, shotDim = false, shotPlayer = false, rightAppeared = false;
             int dimLines = 0, brightLines = 0;
             for (int guard = 0; guard < 60 && dlg.IsPlaying; guard++)
@@ -148,6 +152,8 @@ namespace InfraTown.Tests.Playtest
                 Color expected = expectDim ? dlg.DimmedPortraitColor : Color.white;
                 if (_view.rightPortrait.enabled && _view.rightPortrait.color != expected) colorOk = false;
                 if (dlg.IsRightDimmed != expectDim) colorOk = false;
+                if (side == Dlg.DialogueSide.Left) { heroLines++; if (dlg.RightPortrait != null || _view.rightPortrait.enabled) heroHideOk = false; } // 2026-12-16: 주인공 차례에 상대 그림이 남으면 상대가 말하는 것처럼 보임
+                if (System.Text.RegularExpressions.Regex.IsMatch(dlg.CurrentLine.text, @"[.?!] \S")) { multiSentence++; if (System.Text.RegularExpressions.Regex.IsMatch(dlg.GetCurrentText(), @"[.?!] \S")) breakOk = false; }
 
                 string text = dlg.GetCurrentText();
                 if (dlg.CurrentLine.text.Contains("{player}") && text.Contains(TestPlayerName) && !text.Contains("{player}")) playerOk = true;
@@ -161,8 +167,11 @@ namespace InfraTown.Tests.Playtest
             }
             Check("출력 중에 넘기면 그 줄이 한 번에 다 나옴 (다음 줄로는 안 감)", revealOk);
             Check("다 나온 뒤 넘기면 다음 줄로", nextOk);
-            Check("상대가 말할 때 초상화 밝게, 주인공·나레이션 차례에는 회색으로 그대로 남음", colorOk && dimLines > 0 && brightLines > 0,
+            Check("상대가 말할 때 초상화 밝게, 나레이션 차례에는 회색으로 남음 (주인공 차례는 숨김)", colorOk && dimLines > 0 && brightLines > 0,
                 $"밝게 {brightLines}줄, 회색 {dimLines}줄");
+            Check("주인공이 말할 때는 상대 인물 그림을 숨김 (주인공은 그림 없음)", heroHideOk && heroLines > 0, $"주인공 {heroLines}줄");
+            if (multiSentence > 0) Check("한 문장이 끝나면 줄을 바꿔 보여 줌", breakOk, $"여러 문장 줄 {multiSentence}개");
+            else Note("Start.asset에는 한 줄에 여러 문장인 대사가 없어 줄바꿈은 D-6(인물별 대사)에서 확인");
             Check("{player}가 정한 이름으로 바뀜", playerOk);
             Check("마지막 줄을 넘기면 대화 끝", !dlg.IsPlaying);
 
@@ -353,6 +362,86 @@ namespace InfraTown.Tests.Playtest
         }
 
         /// <summary>날짜가 바뀌며 다른 트리거(해금 안내 등)가 띄운 대화를 정리</summary>
+        /// <summary>
+        /// D-6. 인물별 말투 확인 (사용자 요청 2026-12-16): 게임에서 실제로 나오는 대화(필수 시설 불만·완공, 해금 안내, 나쁨 경고, 배드엔딩 팁,
+        /// 튜토리얼, 사용자가 만든 대화 에셋)를 차례로 띄워 인물마다 다른 대사를 최대 8장씩 찍는다 (c_인물_번호)
+        /// </summary>
+        private static IEnumerator CharacterShowcase(Dlg.DialogueEventManager dlg)
+        {
+            Section("D-6. 인물별 대사 모음 (말투 확인 스크린샷)");
+            yield return ClearStrayDialogues(dlg);
+            var triggers = UnityEngine.Object.FindObjectOfType<Dlg.DialogueTriggers>();
+            var tutorial = Dlg.TutorialDialogues.Instance;
+            var sources = new List<(string label, Dlg.DialogueData data)>();
+            void Add(string label, IEnumerable<Dlg.DialogueLine> lines)
+            {
+                var arr = lines?.Where(l => l != null).ToArray();
+                if (arr != null && arr.Length > 0) sources.Add((label, Dlg.DialogueData.Create($"show_{sources.Count}", true, false, arr)));
+            }
+            var types = new[] { InfraTown.Services.ServiceType.Hospital, InfraTown.Services.ServiceType.School, InfraTown.Services.ServiceType.FireStation, InfraTown.Services.ServiceType.Police };
+            if (triggers != null)
+            {
+                foreach (var t in types) Add($"{t} 미설치 불만", triggers.DefaultComplaint(t));
+                for (int i = 0; i < types.Length; i++) Add($"{types[i]} 첫 완공 ({i + 1}번째 필수 시설)", triggers.DefaultInstalled(types[i], i + 1));
+            }
+            foreach (var c in new[] { InfraTown.Satisfaction.DefeatCause.MissingFacilities, InfraTown.Satisfaction.DefeatCause.GasShortage, InfraTown.Satisfaction.DefeatCause.Money })
+                Add($"배드엔딩 팁 ({c})", new[] { new Dlg.DialogueLine("비서", InfraTown.Satisfaction.DefeatTips.GetTip(c, new[] { InfraTown.Services.ServiceType.FireStation, InfraTown.Services.ServiceType.Police })) });
+            if (tutorial != null)
+                foreach (var id in new[] { "guide_welcome", "guide_road", "guide_overview_close", "guide_finish" }) Add($"튜토리얼 {id}", tutorial.DefaultLines(id));
+            foreach (var n in new[] { "Start", "SchoolMissing", "SchoolInstalled", "Victory", "Defeat" })
+            {
+                var d = AssetDatabase.LoadAssetAtPath<Dlg.DialogueData>($"Assets/Data/Dialouge/{n}.asset");
+                if (d != null && d.lines != null && d.lines.Count > 0) Add($"사용자 대화 에셋 {n}", d.lines);
+            }
+
+            var count = new Dictionary<string, int>();
+            int total = 0, showMulti = 0, showHero = 0; bool showBreakOk = true, showHeroOk = true;
+            foreach (var (label, data) in sources)
+            {
+                dlg.ResetPlayed();
+                if (!dlg.Play(data)) { Note($"재생 안 됨: {label}"); continue; }
+                yield return Frames(1);
+                int guard = 0;
+                while (dlg.IsPlaying && dlg.CurrentDialogue == data && guard++ < 60)
+                {
+                    dlg.RevealCurrentLine();
+                    yield return Frames(1);
+                    RefreshView();
+                    string name = dlg.GetCurrentSpeakerName();
+                    string raw = dlg.CurrentLine.speaker;
+                    string key = dlg.CurrentSide == Dlg.DialogueSide.Left || raw == "주인공" || raw == "{player}" ? "player" : SpeakerKey(name);
+                    if (Regex.IsMatch(dlg.CurrentLine.GetText(false), @"[.?!] \S")) { showMulti++; if (Regex.IsMatch(dlg.GetCurrentText(), @"[.?!] \S")) showBreakOk = false; }
+                    if (dlg.CurrentSide == Dlg.DialogueSide.Left) { showHero++; if (dlg.RightPortrait != null || _view.rightPortrait.enabled) showHeroOk = false; }
+                    count.TryGetValue(key, out int k);
+                    if (k < 8)
+                    {
+                        count[key] = ++k;
+                        Shot($"c_{key}_{k:00}", _view.canvas);
+                        Report.Add($"- `c_{key}_{k:00}` [{label}] **{name}**: {dlg.GetCurrentText().Replace("\n", " / ")}");
+                        total++;
+                    }
+                    dlg.Next();
+                    yield return Frames(1);
+                }
+            }
+            dlg.ClearAll();
+            Check("한 문장이 끝나면 줄을 바꿔 보여 줌 (인물별 대사)", showBreakOk && showMulti > 0, $"여러 문장 줄 {showMulti}개");
+            Check("주인공이 말할 때는 상대 인물 그림을 숨김 (인물별 대사)", showHeroOk && showHero > 0, $"주인공 {showHero}줄");
+            Check("인물마다 대사 스크린샷 (비서·이장님·마을 꼬마·젊은 부부·주인공 각 5장 이상)",
+                new[] { "secretary", "chief", "kid", "couple", "player" }.All(x => count.TryGetValue(x, out int c) && c >= 5),
+                string.Join(", ", count.Select(p => $"{p.Key} {p.Value}장")) + $", 모두 {total}장");
+        }
+
+        private static string SpeakerKey(string name) => name switch
+        {
+            "비서" => "secretary",
+            "이장님" => "chief",
+            "마을 꼬마" => "kid",
+            "꼬마" => "kid",
+            "젊은 부부" => "couple",
+            _ => "other",
+        };
+
         private static IEnumerator ClearStrayDialogues(Dlg.DialogueEventManager dlg)
         {
             yield return Frames(1);
@@ -604,9 +693,10 @@ namespace InfraTown.Tests.Playtest
                     v.namePlate.anchoredPosition = isRight ? new Vector2(1920 - 140 - 380, 300) : new Vector2(140, 300);
                 }
 
+                // 실제 대화창(DialogueWindow)과 같이: 그림이 없으면(주인공 차례 포함, 2026-12-16) 숨김
+                v.rightPortrait.enabled = dlg.RightPortrait != null;
                 if (dlg.RightPortrait != null)
                 {
-                    v.rightPortrait.enabled = true;
                     v.rightPortrait.sprite = dlg.RightPortrait;
                     v.rightPortrait.color = dlg.RightPortraitColor;
                 }

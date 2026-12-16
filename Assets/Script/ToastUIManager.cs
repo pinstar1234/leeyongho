@@ -33,6 +33,7 @@ namespace InfraTown.UI
         {
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
+            InfraTown.Core.TextFit.ShrinkToFit(messageText, 0.6f); // 긴 안내 문구가 칸을 넘치지 않게 (자체 QA 2026-12-16)
 
             if (toastRect != null)
             {

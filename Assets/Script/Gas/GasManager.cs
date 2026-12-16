@@ -3,6 +3,7 @@ using UnityEngine;
 using InfraTown.Core;
 using InfraTown.Economy;
 using InfraTown.Population;
+using InfraTown.Power;
 using InfraTown.TimeSystem;
 
 namespace InfraTown.Gas
@@ -20,17 +21,24 @@ namespace InfraTown.Gas
 
         [Header("가스 구매 설정 (1단위당 가격, 임시값)")]
         [SerializeField] private int pricePerGasUnit = 10;
-        [Tooltip("매달 자동 구매할 가스량 (임시값)")]
-        [SerializeField] private int targetPurchasedGas = 100;
+        [Tooltip("매달 자동 구매할 가스량 (사용자 결정 2026-12-16: 시작 200)")]
+        [SerializeField] private int targetPurchasedGas = 200;
 
-        [Tooltip("월 구매량 최대치 (슬라이더 최대값)")]
-        [SerializeField] private int maxPurchasableGas = 2000;
+
+        [Tooltip("월 구매량 최대치 = 이 값 + 인구 × purchasableGasPerPerson (사용자 기획 2026-12-16: 처음 200에서 인구 따라 늘어남)")]
+        [SerializeField] private int basePurchasableGas = 200;
+
+        [Tooltip("주민 1명당 늘어나는 월 구매량 최대치 (임시값 — 기획서에 없음)")]
+        [SerializeField] private float purchasableGasPerPerson = 0.5f;
 
         [Tooltip("월 구매량 조절 단위")]
         [SerializeField] private int purchaseStep = 10;
 
         [Tooltip("게임 시작 시 첫 달 가스를 바로 구매 (끄면 첫 월간 정산 전까지 가스 0)")]
         [SerializeField] private bool purchaseOnStart = true;
+
+        [Tooltip("첫 달 가스는 돈을 내지 않고 받음 (사용자 결정 2026-12-16: 시작 자금이 그대로 남게). 끄면 시작할 때 구매비를 냄")]
+        [SerializeField] private bool firstMonthFree = true;
 
         [Header("계절 소비량 (사용자 기획 2026-11-24)")]
         [Tooltip("최저 소비량: 인구 100명당")]
@@ -44,7 +52,11 @@ namespace InfraTown.Gas
 
         [Header("가스 부족 만족도 감점 (임시값, 전력과 같은 방식)")]
         [Tooltip("가스가 전혀 없을 때 마을 전체 만족도 감점. 일부만 모자라면 부족 비율만큼")]
-        [SerializeField] private float totalOutagePenalty = 30f;
+        [SerializeField] private float gasOutagePenalty = 80f; // 2026-12-16 밸런스 30 → 50 → 80(2차) (필드 이름을 바꿔 씬에 저장된 예전 30은 안 씀)
+        [Tooltip("가스가 조금이라도 모자라면 받는 기본 감점 (2026-12-16 2차 밸런스, 임시값). 감점 = 이 값 + (gasOutagePenalty − 이 값) × 부족 비율")]
+        [SerializeField] private float gasShortageBasePenalty = 25f; // 2026-12-16 자체 QA 10회차 20 시험은 효과 작아 25 유지, 7회차: 목표(첫 판 초보 30% 미만·숙련 70% 이상)에 맞춰 0 → 25 — 다음 달 계절에 맞춰 사지 않는 초보를 가름 (임시값)
+        [Tooltip("기본 감점은 인구가 이 값 이상일 때만 (처음 마을은 배우는 기간 — 부족 비율만큼만). 2026-12-16 2차 밸런스, 임시값")]
+        [SerializeField] private int gasBasePenaltyFromPopulation = 300;
 
         [Header("현재 가스 현황")]
         [SerializeField] private int currentAvailableGas = 0; // 이번 달 보유량
@@ -54,7 +66,8 @@ namespace InfraTown.Gas
         public int CurrentUsedGas => currentUsedGas;
         public int TargetPurchasedGas => targetPurchasedGas;
         public int PricePerGasUnit => pricePerGasUnit;
-        public int MaxPurchasableGas => maxPurchasableGas;
+        /// <summary>월 구매량 최대치 (슬라이더 최대값) = 기본 200 + 인구 × 1명당 값, purchaseStep 단위로 내림 (사용자 기획 2026-12-16)</summary>
+        public int MaxPurchasableGas => PurchaseCapUtil.Cap(basePurchasableGas, purchasableGasPerPerson, purchaseStep);
         public int PurchaseStep => purchaseStep;
         public float DemandPer100Population => demandPer100Population;
         public float PeakMultiplier => peakMultiplier;
@@ -114,18 +127,30 @@ namespace InfraTown.Gas
             if (_population != null) _population.OnPopulationChanged += HandlePopulationChanged;
 
             RecalculateGasUsage(false);
+            if (!_restoredFromSave) RefreshPurchaseCap(); // 인구 비례 최대치 안으로
 
             // 이어하기로 저장 상태를 이미 되돌렸으면 첫 달 구매를 하지 않는다 — 씬에 없어 GameLoopManager가 붙인 경우
             // 이 Start가 세이브 적용(SaveGameApplier)보다 늦게 돌 수 있어, 불러온 직후 가스값이 한 번 더 빠지던 문제 (2026-11-25)
             if (purchaseOnStart && !_restoredFromSave)
             {
-                ProcessMonthlyGasPurchase();
+                if (firstMonthFree) GrantFirstMonthGas();
+                else ProcessMonthlyGasPurchase();
             }
             else
             {
                 NotifyChanged();
             }
         }
+
+        /// <summary>첫 달 가스를 무료로 받음 (구매량만큼, 돈은 그대로). 둘째 달부터는 월간 정산에서 구매비를 냄</summary>
+        public void GrantFirstMonthGas()
+        {
+            currentAvailableGas = targetPurchasedGas;
+            LastPurchaseShortfall = 0;
+            NotifyChanged();
+        }
+
+        public bool FirstMonthFree => firstMonthFree;
 
         private void OnDestroy()
         {
@@ -147,14 +172,15 @@ namespace InfraTown.Gas
 
         /// <summary>
         /// 다음 월간 정산부터 매달 구매할 가스량 설정 (종합 현황 슬라이더).
-        /// 0 ~ maxPurchasableGas, purchaseStep 단위로 맞춘다. 이번 달 보유량은 바뀌지 않는다.
+        /// 0 ~ MaxPurchasableGas(인구 비례), purchaseStep 단위로 맞춘다. 이번 달 보유량은 바뀌지 않는다.
         /// </summary>
         public void SetTargetPurchasedGas(int amount)
         {
-            int step = Mathf.Max(1, purchaseStep);
-            int clamped = Mathf.Clamp(amount, 0, Mathf.Max(0, maxPurchasableGas));
-            targetPurchasedGas = Mathf.RoundToInt((float)clamped / step) * step;
-            if (targetPurchasedGas > maxPurchasableGas) targetPurchasedGas -= step;
+            int cap = MaxPurchasableGas;
+            _lastCap = cap;
+            targetPurchasedGas = PurchaseCapUtil.Snap(amount, cap, purchaseStep);
+            _desiredTarget = targetPurchasedGas;
+            _followMax = targetPurchasedGas >= cap && cap > 0;
 
             OnTargetGasChanged?.Invoke(targetPurchasedGas, MonthlyPurchaseCost);
             NotifyChanged();
@@ -164,11 +190,11 @@ namespace InfraTown.Gas
         public int LastPurchaseShortfall { get; private set; }
 
         /// <summary>다음 달 구매량을 최대치 대비 비율 0~1로 (슬라이더를 비율로 쓸 때)</summary>
-        public float TargetPurchaseRatio => maxPurchasableGas > 0 ? (float)targetPurchasedGas / maxPurchasableGas : 0f;
+        public float TargetPurchaseRatio => MaxPurchasableGas > 0 ? (float)targetPurchasedGas / MaxPurchasableGas : 0f;
 
         /// <summary>다음 달 구매량을 최대치 대비 비율 0~1로 정함 (purchaseStep 단위로 맞춤)</summary>
         public void SetTargetPurchaseRatio(float ratio) =>
-            SetTargetPurchasedGas(Mathf.RoundToInt(Mathf.Clamp01(ratio) * Mathf.Max(0, maxPurchasableGas)));
+            SetTargetPurchasedGas(Mathf.RoundToInt(Mathf.Clamp01(ratio) * Mathf.Max(0, MaxPurchasableGas)));
 
         /// <summary>
         /// 이번 달 가스 구매 (목표량 × 단가). 자금이 모자라면 남은 돈으로 살 수 있는 만큼만 산다 (사용자 기획 2026-11-24, 예전엔 전부 아니면 0).
@@ -201,14 +227,27 @@ namespace InfraTown.Gas
         }
 
         /// <summary>
-        /// 가스 부족 시 마을 전체 만족도 감점: 가스 0이면 totalOutagePenalty, 일부 부족이면 부족 비율만큼
+        /// 가스 부족 시 마을 전체 만족도 감점: 가스 0이면 gasOutagePenalty, 일부 부족이면 gasShortageBasePenalty + 나머지 × 부족 비율
         /// </summary>
+        /// <summary>지금 인구에 적용되는 가스 부족 기본 감점 (인구가 gasBasePenaltyFromPopulation 미만이면 0)</summary>
+        public float CurrentShortageBasePenalty
+        {
+            get
+            {
+                int population = InfraTown.Population.PopulationManager.Instance != null ? InfraTown.Population.PopulationManager.Instance.CurrentPopulation : 0;
+                return population >= gasBasePenaltyFromPopulation ? Mathf.Clamp(gasShortageBasePenalty, 0f, gasOutagePenalty) : 0f;
+            }
+        }
+
         public float GetGasShortageSatisfactionPenalty()
         {
             if (!IsGasShortage) return 0f;
-            if (currentAvailableGas <= 0) return totalOutagePenalty;
+            if (currentAvailableGas <= 0) return gasOutagePenalty;
             float shortageRatio = 1f - (float)currentAvailableGas / currentUsedGas;
-            return totalOutagePenalty * shortageRatio;
+            // 조금이라도 모자라면 기본 감점(난방이 끊긴 집이 생김) + 부족 비율만큼 최대치까지 (2026-12-16 2차 밸런스)
+            int population = InfraTown.Population.PopulationManager.Instance != null ? InfraTown.Population.PopulationManager.Instance.CurrentPopulation : 0;
+            float baseP = population >= gasBasePenaltyFromPopulation ? Mathf.Clamp(gasShortageBasePenalty, 0f, gasOutagePenalty) : 0f;
+            return baseP + (gasOutagePenalty - baseP) * shortageRatio;
         }
 
         // ─── 세이브 ───
@@ -217,6 +256,9 @@ namespace InfraTown.Gas
         {
             targetPurchasedGas = targetPurchasedGas,
             currentAvailableGas = currentAvailableGas,
+            desiredPurchasedGas = Mathf.Max(0, _desiredTarget),
+            hasDesiredGas = _desiredTarget >= 0,
+            followMaxGas = _followMax,
         };
 
         /// <summary>저장된 이번 달 보유량·다음 달 구매량으로 되돌림 (사용량은 인구·계절로 다시 계산, 시작 시 구매는 덮어씀)</summary>
@@ -224,7 +266,10 @@ namespace InfraTown.Gas
         {
             if (s == null) return;
             _restoredFromSave = true;
-            targetPurchasedGas = Mathf.Clamp(s.targetPurchasedGas, 0, Mathf.Max(0, maxPurchasableGas));
+            _lastCap = MaxPurchasableGas; // 인구를 먼저 되돌린 뒤라 저장 당시 최대치
+            targetPurchasedGas = Mathf.Clamp(s.targetPurchasedGas, 0, Mathf.Max(0, _lastCap));
+            _desiredTarget = s.hasDesiredGas ? Mathf.Max(0, s.desiredPurchasedGas) : -1; // 예전 저장 파일 → 구매량 그대로
+            _followMax = s.followMaxGas;
             currentAvailableGas = Mathf.Max(0, s.currentAvailableGas);
             OnTargetGasChanged?.Invoke(targetPurchasedGas, MonthlyPurchaseCost);
             RecalculateGasUsage(true);
@@ -234,7 +279,37 @@ namespace InfraTown.Gas
 
         private void HandleSeasonChanged(Season season) => RecalculateGasUsage(false);
 
-        private void HandlePopulationChanged(int current, int max) => RecalculateGasUsage(false);
+        private void HandlePopulationChanged(int current, int max)
+        {
+            bool capChanged = RefreshPurchaseCap();
+            RecalculateGasUsage(capChanged); // 최대치가 바뀌면 슬라이더(종합 현황)가 다시 그리도록 알림
+        }
+
+        private int _desiredTarget = -1; // 플레이어가 정한 구매량 (-1 = 아직 안 정함)
+        private bool _followMax;
+        private int _lastCap = -1;
+
+        /// <summary>플레이어가 마지막으로 정한 구매량 — 인구가 줄어 깎였다가 인구가 늘면 이 값까지 돌아옴</summary>
+        public int DesiredPurchasedGas => _desiredTarget;
+
+        /// <summary>슬라이더를 최대치에 둔 상태 — 인구가 늘어 최대치가 커지면 구매량도 따라감</summary>
+        public bool IsTargetFollowingMax => _followMax;
+
+        /// <summary>인구가 바뀌어 최대치가 바뀌면 구매량을 맞춤 (전력과 같음). 최대치가 바뀌었으면 true</summary>
+        public bool RefreshPurchaseCap()
+        {
+            int cap = MaxPurchasableGas;
+            if (cap == _lastCap) return false;
+            _lastCap = cap;
+            int desired = _followMax ? cap : (_desiredTarget >= 0 ? _desiredTarget : targetPurchasedGas);
+            int next = Mathf.Min(desired, cap);
+            if (next != targetPurchasedGas)
+            {
+                targetPurchasedGas = next;
+                OnTargetGasChanged?.Invoke(targetPurchasedGas, MonthlyPurchaseCost);
+            }
+            return true;
+        }
 
         private void NotifyChanged() => OnGasDataChanged?.Invoke(currentUsedGas, currentAvailableGas);
     }

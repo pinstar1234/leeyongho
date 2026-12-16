@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using InfraTown.Grid;
@@ -28,10 +28,23 @@ namespace InfraTown.Building
     public class BuildingManager : MonoBehaviour
     {
         public static BuildingManager Instance { get; private set; }
+        [SerializeField] private string constructionPriceUnit = "만 원"; // 자금 단위는 만 원 (사용자 확인 2026-12-16)
+
+        internal static string FormatBuildingCost(int amount) =>
+            $"{amount:N0} {Instance?.constructionPriceUnit ?? "만 원"}";
 
         [Header("건물 DB (ScriptableObjects)")]
         [SerializeField] private List<BuildingData> buildingDatabase;
         [SerializeField] private bool discoverBuildingData;
+
+        [Serializable]
+        private class StartingGroup
+        {
+            public BuildingData data;
+            public Transform models;
+        }
+
+        [SerializeField] private StartingGroup[] startingGroups = Array.Empty<StartingGroup>();
 
         [Header("프리뷰 마테리얼 (반투명)")]
         [SerializeField] private Material validPreviewMaterial;   // 건설 가능 (초록 반투명)
@@ -237,10 +250,39 @@ namespace InfraTown.Building
             }
 
             BuildingInstance.OnBuildingDestroyed += HandleBuildingDestroyed;
+            RegisterStartingVillage();
 
             if (highlightController != null)
             {
                 highlightController.HideHighlight();
+            }
+        }
+
+        private void RegisterStartingVillage()
+        {
+            foreach (var group in startingGroups)
+            {
+                if (group.models == null || group.data == null) continue;
+                if (InfraTown.Save.SaveSystem.HasPendingLoad)
+                {
+                    group.models.gameObject.SetActive(false);
+                    Destroy(group.models.gameObject);
+                    continue;
+                }
+
+                var size = group.data.GridSize;
+                foreach (Transform model in group.models)
+                {
+                    var cell = new Vector2Int(
+                        Mathf.RoundToInt(model.position.x / 2f - size.x * 0.5f),
+                        Mathf.RoundToInt(model.position.z / 2f - size.y * 0.5f));
+                    if (!IsAreaFree(group.data, cell, out _))
+                    {
+                        Debug.LogError($"Invalid starting building {model.name} at {cell}", model);
+                        continue;
+                    }
+                    RegisterBuilding(model.gameObject, group.data, cell, model.eulerAngles.y);
+                }
             }
         }
 
@@ -476,7 +518,7 @@ namespace InfraTown.Building
             if (!IsBuildingUnlocked(data))
             {
                 Debug.LogWarning($"[BuildingManager] '{data.buildingName}'은(는) 해금되지 않았습니다. (필요 인구수: {data.requiredPopulation}명)");
-                ToastUIManager.Instance?.ShowToast($"🔒 '{data.buildingName}' 해금에는 인구 {data.requiredPopulation}명이 필요합니다!");
+                ToastUIManager.Instance?.ShowToast($"'{data.buildingName}' 해금에는 인구 {data.requiredPopulation}명이 필요합니다!");
                 return;
             }
 
@@ -523,7 +565,7 @@ namespace InfraTown.Building
 
             Vector2Int size = _selectedBuildingData.GridSize;
 
-            Vector3 worldPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y);
+            Vector3 worldPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y, _selectedBuildingData);
             _previewInstance.transform.position = worldPos;
 
             bool canBuild = CanPlaceAt(_selectedBuildingData, gridPos, out _);
@@ -546,7 +588,7 @@ namespace InfraTown.Building
             if (!IsBuildingUnlocked(_selectedBuildingData))
             {
                 Debug.LogWarning("[BuildingManager] 해금 조건 미달로 건설할 수 없습니다.");
-                ToastUIManager.Instance?.ShowToast($"🔒 해금 조건(인구 {_selectedBuildingData.requiredPopulation}명)이 부족합니다!");
+                ToastUIManager.Instance?.ShowToast($"해금 조건(인구 {_selectedBuildingData.requiredPopulation}명)이 부족합니다!");
                 CancelBuildingMode();
                 return;
             }
@@ -585,8 +627,8 @@ namespace InfraTown.Building
 
             // 화면 안내 (Jinyu12의 토스트 문구, 자금 부족은 필요 금액까지)
             string toast = reason == MoneyShortPlacementError
-                ? $"💰 건설 자금이 부족합니다! (필요 자금: {data.constructionCost:N0}원)"
-                : $"⚠️ {reason}";
+                ? $"건설 자금이 부족합니다! (필요 자금: {FormatBuildingCost(data.constructionCost)})"
+                : $"{reason}";
             ToastUIManager.Instance?.ShowToast(toast);
         }
 
@@ -706,7 +748,7 @@ namespace InfraTown.Building
             else
             {
                 string toast = placed == 0
-                    ? (firstReason == MoneyShortPlacementError ? $"건설 자금이 부족합니다! (1개당 {data.constructionCost:N0}원)" : firstReason)
+                    ? (firstReason == MoneyShortPlacementError ? $"건설 자금이 부족합니다! (1개당 {FormatBuildingCost(data.constructionCost)})" : firstReason)
                     : $"'{data.buildingName}' {placed}개 건설, {failed}개는 지을 수 없습니다. ({firstReason})";
                 ToastUIManager.Instance?.ShowToast(toast);
             }
@@ -780,7 +822,7 @@ namespace InfraTown.Building
                 }
                 var preview = _dragPreviews[i];
                 preview.SetActive(true);
-                preview.transform.SetPositionAndRotation(GetBuildingWorldPosition(_dragCells[i].x, _dragCells[i].y, size.x, size.y), GetPlacementRotation(data));
+                preview.transform.SetPositionAndRotation(GetBuildingWorldPosition(_dragCells[i].x, _dragCells[i].y, size.x, size.y, data), GetPlacementRotation(data));
                 var mat = _dragValid[i] ? validPreviewMaterial : invalidPreviewMaterial;
                 if (mat != null) foreach (var rend in preview.GetComponentsInChildren<MeshRenderer>()) rend.material = mat;
             }
@@ -981,10 +1023,20 @@ namespace InfraTown.Building
         private BuildingInstance SpawnBuilding(BuildingData data, Vector2Int gridPos, float rotationY, int variant = 0, int constructionWeeks = 0)
         {
             Vector2Int size = data.GridSize;
-            Vector3 spawnPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y);
+            Vector3 spawnPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y, data);
             // 미리보기와 같은 회전으로 생성 (예전에는 Quaternion.identity라 프리팹 회전이 사라졌음)
             GameObject buildingObj = Instantiate(data.GetPrefab(variant), spawnPos, GetPlacementRotation(data, rotationY, variant));
 
+            return RegisterBuilding(buildingObj, data, gridPos, rotationY, variant, constructionWeeks);
+        }
+
+        /// <summary>
+        /// 이미 있는 오브젝트를 건물로 등록 (설치·세이브 복원은 SpawnBuilding이 만든 오브젝트를, 처음부터 있는 마을(startingGroups)은 씬의 모델을).
+        /// variant·constructionWeeks는 설치 때 값 — 처음부터 있는 마을은 모양 0·공사 없음 (PR #29 병합, 2026-12-14)
+        /// </summary>
+        private BuildingInstance RegisterBuilding(GameObject buildingObj, BuildingData data, Vector2Int gridPos, float rotationY, int variant = 0, int constructionWeeks = 0)
+        {
+            var size = data.GridSize;
             BuildingInstance instance = buildingObj.AddComponent<BuildingInstance>();
             instance.Init(data, gridPos, rotationY, variant);
             if (constructionWeeks > 0) instance.BeginConstruction(constructionWeeks); // 공사 중이면 아래 등록·재계산에서 운영 건물로 치지 않음 (2026-12-03)
@@ -1014,6 +1066,9 @@ namespace InfraTown.Building
         /// <summary>건물 ID(없으면 이름)로 등록된 건물 데이터 찾기</summary>
         public BuildingData FindBuildingData(string buildingID, string buildingName = null)
         {
+            foreach (var group in startingGroups)
+                if (group.data != null && group.data.buildingID == buildingID) return group.data;
+
             if (buildingDatabase == null) return null;
             if (!string.IsNullOrEmpty(buildingID))
             {
@@ -1063,12 +1118,14 @@ namespace InfraTown.Building
             return true;
         }
 
-        private Vector3 GetBuildingWorldPosition(int startX, int startZ, int sizeX, int sizeZ)
+        private static Vector3 GetBuildingWorldPosition(int startX, int startZ, int sizeX, int sizeZ, BuildingData data)
         {
             float tileSize = 2.0f;
             float posX = (startX * tileSize) + (sizeX * tileSize * 0.5f);
             float posZ = (startZ * tileSize) + (sizeZ * tileSize * 0.5f);
-            return new Vector3(posX, 0f, posZ);
+            // Keep the road surface above the placement highlight.
+            const float roadHeightOffset = 0.05f;
+            return new Vector3(posX, data.IsRoad ? roadHeightOffset : 0f, posZ);
         }
 
         private void SetPreviewMaterial(Material mat)

@@ -23,8 +23,7 @@ namespace InfraTown.Building
 
         private static readonly Color BarColor = new Color32(34, 40, 46, 235);
         private static readonly Color DangerColor = new Color32(134, 50, 43, 255);
-        private static readonly Color NeutralColor = new Color32(216, 232, 205, 255);
-        private static readonly Color ActiveButtonTint = new Color32(255, 170, 120, 255);
+        private static readonly Color ActiveButtonTint = new Color32(255, 179, 163, 255);
 
         /// <summary>철거 모드 켜기/끄기 버튼 (복제했거나 씬에 있던 것)</summary>
         public Button ModeButton { get; private set; }
@@ -77,10 +76,51 @@ namespace InfraTown.Building
         private void Update()
         {
             if (ModeButton == null && _manager != null) TryCreateModeButton(Time.unscaledTime >= _searchUntil);
+            if (Time.unscaledTime <= _overlapCheckUntil && Time.unscaledTime >= _nextOverlapCheck) { _nextOverlapCheck = Time.unscaledTime + 0.25f; AvoidOverlapNow(); }
             // 다른 이유로 모드가 꺼졌는데 확인 창이 남아 있으면 닫음
             if (IsConfirmOpen && (_manager == null || !_manager.IsActive)) CloseConfirm();
         }
 
+
+        // ───────────────────────── 다른 버튼과 겹침 피하기 (자체 QA 7회차) ─────────────────────────
+        // 2Park 1: 복제한 '철거' 버튼의 오른쪽이 팀원 UI의 도움말 [?] 버튼(시간 UI 쪽, 실행 중에 생김)에 가려졌음 →
+        // 만든 버튼이 다른 버튼과 겹치면 왼쪽 끝은 그대로 두고 겹치지 않을 만큼 너비를 줄인다 (원래 너비의 50% 아래로는 안 줄임).
+        // 다른 UI가 나중에 생길 수 있어 처음 몇 초 동안 0.25초마다 다시 확인한다.
+        private float _overlapCheckUntil = -1f, _nextOverlapCheck;
+        private const float OverlapGap = 6f;
+
+        /// <summary>테스트용: 지금 바로 겹침을 확인해 고침. 줄였으면 true</summary>
+        public bool AvoidOverlapNow()
+        {
+            if (!ModeButtonCreated || ModeButton == null || !ModeButton.gameObject.activeInHierarchy) return false;
+            Canvas.ForceUpdateCanvases();
+            var rt = (RectTransform)ModeButton.transform;
+            Rect mine = WorldRect(rt);
+            float bestRight = mine.xMax;
+            foreach (var other in FindObjectsOfType<Selectable>())
+            {
+                if (other == ModeButton || !other.isActiveAndEnabled || other.transform.IsChildOf(rt) || rt.IsChildOf(other.transform)) continue;
+                if (!(other.transform is RectTransform ort)) continue;
+                Rect r = WorldRect(ort);
+                if (r.width <= 0f || r.height <= 0f || !r.Overlaps(mine)) continue;
+                // 오른쪽에서 걸친 것만 (왼쪽 끝을 지키며 줄일 수 있는 경우)
+                if (r.xMin > mine.xMin) bestRight = Mathf.Min(bestRight, r.xMin - OverlapGap * Mathf.Abs(rt.lossyScale.x));
+            }
+            if (bestRight >= mine.xMax - 0.01f) return false;
+            float scale = Mathf.Abs(rt.lossyScale.x) < 1e-5f ? 1f : Mathf.Abs(rt.lossyScale.x);
+            float oldW = rt.rect.width, newW = (bestRight - mine.xMin) / scale;
+            if (newW < oldW * 0.5f) return false;
+            rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, newW);
+            rt.anchoredPosition -= new Vector2((oldW - newW) * rt.pivot.x, 0f); // 왼쪽 끝 유지
+            return true;
+        }
+
+        private static Rect WorldRect(RectTransform t)
+        {
+            var c = new Vector3[4];
+            t.GetWorldCorners(c);
+            return Rect.MinMaxRect(Mathf.Min(c[0].x, c[2].x), Mathf.Min(c[0].y, c[2].y), Mathf.Max(c[0].x, c[2].x), Mathf.Max(c[0].y, c[2].y));
+        }
         // ───────────────────────── 버튼 ─────────────────────────
 
         private void TryCreateModeButton(bool allowFallback)
@@ -109,6 +149,7 @@ namespace InfraTown.Building
             ModeButtonCreated = created;
             if (button == null) return;
             if (button.targetGraphic != null) _modeButtonColor = button.targetGraphic.color;
+            if (created) _overlapCheckUntil = Time.unscaledTime + 5f;
             button.onClick.AddListener(() => _manager?.Toggle());
             Refresh();
         }
@@ -157,6 +198,10 @@ namespace InfraTown.Building
 
         private void BuildCanvas()
         {
+            var confirmationStyle = BuildingUIManager.Instance?.DemolitionConfirmationUI;
+            var skin = confirmationStyle?.MenuSkin;
+            bool styled = skin?.IsConfigured == true;
+
             if (UIEventSystem.current == null)
                 new GameObject("EventSystem", typeof(UIEventSystem), typeof(StandaloneInputModule)).transform.SetParent(transform, false);
 
@@ -171,28 +216,56 @@ namespace InfraTown.Building
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             // 아래 띠
-            Bar = GamePauseMenu.CreateRect(_canvas.transform, "Bulk Demolition Bar", 660, 64);
+            Bar = GamePauseMenu.CreateRect(_canvas.transform, "Bulk Demolition Bar", 680, 76);
             Bar.anchorMin = Bar.anchorMax = Bar.pivot = new Vector2(0.5f, 0f);
             Bar.anchoredPosition = new Vector2(0f, 150f);
-            GamePauseMenu.AddImage(Bar, BarColor, true);
-            SelectionText = GamePauseMenu.CreateLabel(GamePauseMenu.CreateRect(Bar, "Selection", 360, 56, -140, 0), "", 18);
+            var barBackground = GamePauseMenu.AddImage(Bar, styled ? Color.white : BarColor, true);
+            if (styled)
+            {
+                barBackground.sprite = confirmationStyle.CardSprite;
+                barBackground.type = Image.Type.Sliced;
+            }
+            SelectionText = GamePauseMenu.CreateLabel(GamePauseMenu.CreateRect(Bar, "Selection", 360, 56, -130, 0), "", 20);
+            SelectionText.alignment = TextAlignmentOptions.MidlineLeft;
+            if (styled) SelectionText.color = GamePauseMenu.MenuInk;
             SelectionText.enableWordWrapping = true;
-            BarConfirmButton = CreateSmallButton(GamePauseMenu.CreateRect(Bar, "Demolish", 120, 44, 125, 0), "철거하기", DangerColor, Color.white, OpenConfirm);
-            BarCancelButton = CreateSmallButton(GamePauseMenu.CreateRect(Bar, "Cancel", 100, 44, 260, 0), "취소", NeutralColor, new Color32(40, 48, 40, 255), () => _manager?.Exit());
+            BarConfirmButton = CreateActionButton(Bar, "철거하기", 140, 138, 0, OpenConfirm, skin);
+            DemolitionConfirmation.StyleDestructiveButton(BarConfirmButton);
+            BarCancelButton = CreateActionButton(Bar, "취소", 102, 267, 0, () => _manager?.Exit(), skin);
+            UiAccessibility.Attach(Bar);
             Bar.gameObject.SetActive(false);
 
             // 확인 창
             var backdrop = GamePauseMenu.SetFill(GamePauseMenu.CreateRect(_canvas.transform, "Bulk Demolition Confirm"));
-            GamePauseMenu.AddImage(backdrop, new Color(0f, 0f, 0f, 0.6f), true);
-            var panel = GamePauseMenu.CreatePanel(backdrop, ConfirmTitle, 320);
-            ConfirmMessage = GamePauseMenu.CreateLabel(GamePauseMenu.CreateRect(panel, "Message", 350, 110, 0, 40), "", 19);
+            GamePauseMenu.AddImage(backdrop, new Color(.10f, .12f, .09f, .62f), true);
+            var panel = GamePauseMenu.CreatePanel(backdrop, ConfirmTitle, 314, skin);
+            panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 550);
+            ConfirmMessage = GamePauseMenu.CreateLabel(GamePauseMenu.CreateRect(panel, "Message", 468, 110, 0, 16), "", 23);
+            if (styled) ConfirmMessage.color = GamePauseMenu.MenuInk;
             ConfirmMessage.enableWordWrapping = true;
-            ConfirmDemolishButton = GamePauseMenu.CreateButton(panel, "철거하기", -50, ConfirmDemolition);
-            ConfirmDemolishButton.image.color = DangerColor;
-            ConfirmKeepButton = GamePauseMenu.CreateButton(panel, "유지하기", -106, CloseConfirm);
+            ConfirmKeepButton = CreateActionButton(panel, "유지하기", 188, -106, -99, CloseConfirm, skin);
+            ConfirmDemolishButton = CreateActionButton(panel, "철거하기", 188, 106, -99, ConfirmDemolition, skin);
+            DemolitionConfirmation.StyleDestructiveButton(ConfirmDemolishButton);
             GamePauseMenu.LinkNavigation(ConfirmKeepButton, ConfirmDemolishButton);
+            var keepNavigation = ConfirmKeepButton.navigation;
+            keepNavigation.selectOnRight = ConfirmDemolishButton;
+            ConfirmKeepButton.navigation = keepNavigation;
+            var demolishNavigation = ConfirmDemolishButton.navigation;
+            demolishNavigation.selectOnLeft = ConfirmKeepButton;
+            ConfirmDemolishButton.navigation = demolishNavigation;
+            UiAccessibility.Attach(panel, fitWindow: true);
             ConfirmWindow = backdrop.gameObject;
             ConfirmWindow.SetActive(false);
+        }
+
+        private static Button CreateActionButton(Transform parent, string title, float width, float x, float y,
+            UnityEngine.Events.UnityAction action, GamePauseMenu.MenuSkin skin)
+        {
+            var button = GamePauseMenu.CreateButton(parent, title, y, action, 48, skin);
+            var rect = (RectTransform)button.transform;
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            rect.anchoredPosition = new Vector2(x, y);
+            return button;
         }
 
         private static Button CreateSmallButton(RectTransform rect, string title, Color background, Color text, UnityEngine.Events.UnityAction action)

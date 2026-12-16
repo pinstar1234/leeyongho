@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1859081566058687617
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 427533332074119564}
+  - component: {fileID: 2464933464704433114}
+  m_Layer: 0
+  m_Name: T2_LivestockFarm
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &427533332074119564
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859081566058687617}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 400001}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &2464933464704433114
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859081566058687617}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 3.902439, y: 2.1658537, z: 4}
+  m_Center: {x: 0, y: 1.0829268, z: 0}
+--- !u!1001 &1001001
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 427533332074119564}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 91575cefbe0aae042962a47a6e37c49e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 91575cefbe0aae042962a47a6e37c49e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 91575cefbe0aae042962a47a6e37c49e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.048780293
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 91575cefbe0aae042962a47a6e37c49e, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.9512195
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 91575cefbe0aae042962a47a6e37c49e, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 1.9512195
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 91575cefbe0aae042962a47a6e37c49e, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 1.9512195
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 91575cefbe0aae042962a47a6e37c49e, type: 3}
+--- !u!4 &400001 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 91575cefbe0aae042962a47a6e37c49e, type: 3}
+  m_PrefabInstance: {fileID: 1001001}
+  m_PrefabAsset: {fileID: 0}

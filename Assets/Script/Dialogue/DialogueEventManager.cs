@@ -42,6 +42,11 @@ namespace InfraTown.EventSystem
 
         [Tooltip("주인공·나레이션이 말하는 동안 오른쪽 인물 초상화에 곱할 색 (회색으로 가라앉힘)")]
         [SerializeField] private Color dimmedPortraitColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+        [Tooltip("주인공이 말하는 동안 오른쪽 인물 그림을 숨김 (2026-12-16 — 남겨 두면 주인공 말을 그 인물이 하는 것처럼 보임)")]
+        [SerializeField] private bool hideRightWhileProtagonistSpeaks = true;
+        [Tooltip("한 문장이 끝나면 줄을 바꿔 보여 줌 (2026-12-16 — 여러 문장이 한 줄로 이어져 읽기 불편했음)")]
+        [SerializeField] private bool lineBreakPerSentence = true;
+        public bool LineBreakPerSentence { get => lineBreakPerSentence; set => lineBreakPerSentence = value; }
 
         [Tooltip("주민·비서·이장님 등 다른 인물의 기본 초상화")]
         [SerializeField] private List<DialogueCharacter> characters = new List<DialogueCharacter>
@@ -49,7 +54,8 @@ namespace InfraTown.EventSystem
             new DialogueCharacter("주민"),
             new DialogueCharacter("비서"),
             new DialogueCharacter("이장님"),
-            new DialogueCharacter("안내원"),
+            new DialogueCharacter("마을 꼬마"),
+            new DialogueCharacter("젊은 부부"),
         };
 
         [Header("글자 출력 / 넘기기 (사용자 기획 2026-11-19)")]
@@ -126,7 +132,17 @@ namespace InfraTown.EventSystem
         /// 오른쪽 = 지금 말하는 다른 인물. 주인공·나레이션이 말할 때는 마지막(아직 없으면 다음)에 말하는 다른 인물이 그대로 남는다. 없으면 null
         /// </summary>
         public string RightSpeakerName { get; private set; }
-        public Sprite RightPortrait { get; private set; }
+
+        /// <summary>
+        /// 오른쪽 초상화. 주인공이 말하는 동안은 null (사용자 2026-12-16: 꼬마 그림이 남아 있으면 주인공 말을 꼬마가 하는 것처럼 보임 —
+        /// 주인공은 그림이 없으므로 상대 그림을 숨김). 나레이션 차례는 예전처럼 회색으로 남음. hideRightWhileProtagonistSpeaks를 끄면 예전 방식
+        /// </summary>
+        public Sprite RightPortrait
+        {
+            get => hideRightWhileProtagonistSpeaks && CurrentSide == DialogueSide.Left ? null : _rightPortrait;
+            private set => _rightPortrait = value;
+        }
+        private Sprite _rightPortrait;
 
         /// <summary>오른쪽 인물이 지금 말하고 있지 않음 (주인공·나레이션 차례) → 회색으로 가라앉혀 표시</summary>
         public bool IsRightDimmed => RightSpeakerName != null && CurrentSide != DialogueSide.Right;
@@ -328,7 +344,11 @@ namespace InfraTown.EventSystem
         }
 
         /// <summary>현재 줄을 모드(일반/쉬운)에 맞게</summary>
-        public string GetCurrentText() => PlayerProfile.ApplyTokens(CurrentLine?.GetText(useEasyText));
+        public string GetCurrentText()
+        {
+            string text = PlayerProfile.ApplyTokens(CurrentLine?.GetText(useEasyText));
+            return lineBreakPerSentence ? DialogueText.BreakSentences(text) : text;
+        }
 
         /// <summary>현재 줄의 초상화 (줄에 지정된 것 → 등록된 인물 기본 초상화)</summary>
         public Sprite GetCurrentPortrait() => GetPortrait(CurrentLine);
@@ -385,9 +405,31 @@ namespace InfraTown.EventSystem
             if (string.IsNullOrEmpty(speaker) || IsProtagonist(speaker)) return null;
             foreach (var c in characters)
             {
-                if (c != null && c.name == speaker) return c.portrait;
+                if (c != null && c.name == speaker && c.portrait != null) return c.portrait;
             }
-            return null;
+            return LoadDefaultPortrait(speaker);
+        }
+
+        // 인물 기본 그림 (사용자 제공 2026-12-16, 배경 제거본): 씬의 characters에 그림을 넣지 않았으면 Resources/Portraits에서 이름으로 찾음.
+        // 씬에서 그림을 넣으면 그것이 우선. 이름 → 파일: DefaultPortraitFiles
+        public static readonly IReadOnlyDictionary<string, string> DefaultPortraitFiles = new Dictionary<string, string>
+        {
+            { "비서", "Portraits/secretary" },
+            { "이장님", "Portraits/chief" },
+            { "이장", "Portraits/chief" },
+            { "마을 꼬마", "Portraits/kid" },
+            { "꼬마", "Portraits/kid" },
+            { "젊은 부부", "Portraits/couple" },
+        };
+        private static readonly Dictionary<string, Sprite> _defaultPortraitCache = new Dictionary<string, Sprite>();
+
+        public static Sprite LoadDefaultPortrait(string speaker)
+        {
+            if (string.IsNullOrEmpty(speaker) || !DefaultPortraitFiles.TryGetValue(speaker.Trim(), out var path)) return null;
+            if (_defaultPortraitCache.TryGetValue(path, out var cached) && cached != null) return cached;
+            var sprite = Resources.Load<Sprite>(path);
+            _defaultPortraitCache[path] = sprite;
+            return sprite;
         }
 
         // ─── 이전 API 호환: 대화창을 직접 띄우는 코드가 시간만 멈추고 싶을 때 ───

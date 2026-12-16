@@ -15,6 +15,10 @@ namespace InfraTown.Population
         [SerializeField] private int currentPopulation = 0;
         [SerializeField] private int maxPopulationCapacity = 0;
 
+        [Header("시작 인구 (사용자 결정 2026-12-16, 기본 맵 Map_Build 기준)")]
+        [Tooltip("새 게임을 시작하면 첫 프레임에 이만큼 주민이 있음 — 시작 마을(씬에 미리 놓인 주택)의 수용 인구를 넘지 않음. 불러온 게임은 저장된 인구")]
+        [SerializeField] private int startingPopulation = 50;
+
         [Header("인구 초과 (주택 철거 등으로 수용 인구가 줄었을 때)")]
         [Tooltip("초과 비율 1%당 만족도 감점 (0.5 → 초과 20%면 10점 감점)")]
         [SerializeField] private float overCapacityPenaltyPerPercent = 0.5f;
@@ -45,6 +49,27 @@ namespace InfraTown.Population
         private void Start()
         {
             OnPopulationChanged?.Invoke(currentPopulation, maxPopulationCapacity);
+            // 시작 마을은 BuildingManager.Start에서 등록되므로 모든 Start가 끝난 첫 프레임에 적용 (불러오는 중이면 저장된 인구를 씀)
+            _startingPending = Application.isPlaying && !InfraTown.Save.SaveSystem.HasPendingLoad;
+        }
+
+        private bool _startingPending;
+
+        public int StartingPopulation => startingPopulation;
+
+        private void Update()
+        {
+            if (!_startingPending) return;
+            _startingPending = false;
+            ApplyStartingPopulation();
+        }
+
+        /// <summary>새 게임 시작 인구 적용: 시작 인구와 지금 수용 인구 중 작은 값까지 채움 (이미 더 많으면 그대로)</summary>
+        public void ApplyStartingPopulation()
+        {
+            _startingPending = false;
+            int target = Mathf.Min(startingPopulation, maxPopulationCapacity);
+            if (target > currentPopulation) AddPopulation(target - currentPopulation);
         }
 
         /// <summary>
@@ -169,6 +194,7 @@ namespace InfraTown.Population
         public void ApplySaveState(InfraTown.Save.PopulationSaveState s)
         {
             if (s == null) return;
+            _startingPending = false;
             currentPopulation = Mathf.Max(0, s.currentPopulation);
             OnPopulationChanged?.Invoke(currentPopulation, maxPopulationCapacity);
             EconomyManager.Instance?.UpdateGovernmentSubsidyLimit(currentPopulation);

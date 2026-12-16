@@ -69,6 +69,21 @@ namespace InfraTown.Tests
         }
 
         [Test]
+        public void 공사_중에는_감점이_더_쌓이지도_회복되지도_않는다()
+        {
+            var loop = _world.CreateManager<GameLoopManager>();
+            Weeks(2);
+            Assert.AreEqual(4f, _satisfaction.GetMissingFacilityPenalty(ServiceType.Hospital));
+
+            var hospital = _world.CreateBuilding(_hospital, 5, 5);
+            hospital.BeginConstruction(4);
+            loop.RegisterBuilding(hospital); // 운영 전이라 접근성 계산에는 안 들어감 (계속 미설치)
+            Assert.IsTrue(SatisfactionManager.IsServiceUnderConstruction(ServiceType.Hospital));
+            Weeks(3);
+            Assert.AreEqual(4f, _satisfaction.GetMissingFacilityPenalty(ServiceType.Hospital), "공사 중엔 그대로 (2026-12-16 2차 밸런스)");
+        }
+
+        [Test]
         public void 시설당_최대_10퍼센트까지만_떨어진다()
         {
             Weeks(8);

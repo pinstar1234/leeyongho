@@ -41,6 +41,7 @@ namespace InfraTown.UI
         [Header("3. 재정 및 지원금 조절 (Slider)")]
         [SerializeField] private TextMeshProUGUI subsidyText;
         [SerializeField] private Slider subsidySlider;
+        [SerializeField] private string moneyUnit = "만 원"; // 자금 단위는 만 원 (사용자 확인 2026-12-16)
 
         [Header("4. 만족도 및 불만 사항")]
         [SerializeField] private TextMeshProUGUI satisfactionText;
@@ -90,14 +91,22 @@ namespace InfraTown.UI
             if (powerSlider != null)
                 powerSlider.onValueChanged.AddListener(OnPowerSliderChanged);
 
-            _gas = GasManager.Instance;
             if (gasSlider != null) gasSlider.onValueChanged.AddListener(OnGasSliderChanged);
-            if (_gas != null && gasPurchaseText != null) _gas.OnGasDataChanged += UpdateGasUI;
+            TryBindGas();
             RegisterTabs(overviewTabs, overviewPages, 2);
             RegisterEvents();
+            UiColorTheme.Changed += RefreshAllData;
 
             if (overviewPanel != null)
                 overviewPanel.SetActive(false);
+        }
+
+        // 자체 QA 2026-12-16: 가스 매니저가 실행 중에 늦게 붙는 씬(2Park 1)에서는 Start에 없어 가스 슬라이더·문구가 동작하지 않았음 → 쓸 때마다 다시 찾음
+        private void TryBindGas()
+        {
+            if (_gas != null || GasManager.Instance == null) return;
+            _gas = GasManager.Instance;
+            if (gasPurchaseText != null) _gas.OnGasDataChanged += UpdateGasUI;
         }
 
         private void RegisterTabs(Button[] buttons, GameObject[] pages, int selected)
@@ -130,6 +139,7 @@ namespace InfraTown.UI
 
         private void OnDestroy()
         {
+            UiColorTheme.Changed -= RefreshAllData;
             UnregisterEvents();
             if (_gas != null) _gas.OnGasDataChanged -= UpdateGasUI;
             _slideTween?.Kill();
@@ -241,6 +251,7 @@ namespace InfraTown.UI
         public void RefreshAllData()
         {
             UpdatePowerUI();
+            TryBindGas();
             if (_gas != null) UpdateGasUI(_gas.CurrentUsedGas, _gas.CurrentAvailableGas);
 
             if (PopulationManager.Instance != null)
@@ -279,7 +290,7 @@ namespace InfraTown.UI
                     ? "\n" + FormatWarning($"다음 달 {power.NextMonthShortage} kW 부족")
                     : "";
                 powerPurchaseText.text = FormatMetric("다음 달 전력 구매",
-                    $"{power.TargetPurchasedPower} kW (월 {power.MonthlyPurchaseCost:N0} 원){shortage}");
+                    $"{power.TargetPurchasedPower} kW (월 {FormatMoney(power.MonthlyPurchaseCost)}){shortage}");
             }
         }
 
@@ -299,14 +310,15 @@ namespace InfraTown.UI
             if (gasPurchaseText != null)
             {
                 string shortage = _gas.NextMonthShortage > 0
-                    ? "\n" + FormatWarning($"다음 달 {_gas.NextMonthShortage:N0} 부족") : "";
+                    ? "\n" + FormatWarning($"다음 달 {_gas.NextMonthShortage:N0} kg 부족") : "";
                 gasPurchaseText.text = FormatMetric("다음 달 가스 구매",
-                    $"{_gas.TargetPurchasedGas:N0} (월 {_gas.MonthlyPurchaseCost:N0} 원){shortage}");
+                    $"{_gas.TargetPurchasedGas:N0} kg (월 {FormatMoney(_gas.MonthlyPurchaseCost)}){shortage}");
             }
         }
 
         private void OnGasSliderChanged(float value)
         {
+            TryBindGas();
             if (_gas != null) _gas.SetTargetPurchasedGas(Mathf.RoundToInt(value));
         }
 
@@ -332,7 +344,7 @@ namespace InfraTown.UI
             if (subsidyText != null)
             {
                 string maximumLabel = separateMetricLabels ? "최대" : "최대:";
-                subsidyText.text = FormatMetric("신청 지원금", $"{requested:N0} 원 / {maximumLabel} {maxEligible:N0} 원");
+                subsidyText.text = FormatMetric("신청 지원금", $"{FormatMoney(requested)} / {maximumLabel} {FormatMoney(maxEligible)}");
             }
         }
 
@@ -388,6 +400,8 @@ namespace InfraTown.UI
             }
         }
 
+        private string FormatMoney(int amount) => $"{amount:N0} {moneyUnit}";
+
         private string FormatMetric(string label, string value) =>
             separateMetricLabels ? value : $"{label}: {value}";
 
@@ -395,6 +409,6 @@ namespace InfraTown.UI
             separateMetricLabels ? FormatWarning("미설치 (위험)") : "미설치 (위험)";
 
         private string FormatWarning(string message) =>
-            $"<color=#{ColorUtility.ToHtmlStringRGB(warningColor)}>{message}</color>";
+            $"<color=#{ColorUtility.ToHtmlStringRGB(UiColorTheme.ReadableInk(warningColor))}>{message}</color>";
     }
 }

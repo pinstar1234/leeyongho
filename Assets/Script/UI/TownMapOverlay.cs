@@ -245,7 +245,7 @@ namespace InfraTown.UI
                 }
                 if (!selectionExists) selected = null;
             }
-            mapSummary.text = $"파란 칸은 공급 범위 · 전기 끊김 {markerCount}곳";
+            mapSummary.text = $"파란 칸은 공급 범위 / 전기 끊김 {markerCount}곳";
             RefreshPowerDetail();
         }
 
@@ -348,7 +348,7 @@ namespace InfraTown.UI
             string summary = $"주변 주택 {affected}채에 {effect} 예상";
             if (potential > 0)
                 summary = affected == 0 ? $"전기가 연결되면 주택 {potential}채에 좋은 영향" :
-                    $"{summary} · 전기 연결 시 {potential}채 추가";
+                    $"{summary} / 전기 연결 시 {potential}채 추가";
             else if (needsPower && affected == 0)
                 summary = "전기가 연결되어야 좋은 영향을 줄 수 있어요.";
             constructionGuide.SetImpactPreview(summary);

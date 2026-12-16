@@ -22,30 +22,36 @@ namespace InfraTown.EventSystem
 
         private void Awake()
         {
-            autoOffSprite = autoButton.image.sprite;
-            window.SetActive(false);
+            // 자체 QA 2026-12-16: Map_Build 씬은 Skip·Auto 버튼이 연결되지 않아 Awake·OnDisable에서 예외가 났음 — 없으면 그 버튼만 빼고 동작
+            if (manager == null) manager = DialogueEventManager.Instance;
+            if (autoButton != null && autoButton.image != null) autoOffSprite = autoButton.image.sprite;
+            if (portrait != null) portrait.preserveAspect = true; // 인물 그림(세로로 긴 전신)이 칸에 맞춰 늘어나지 않게
+            if (window != null) window.SetActive(false);
         }
 
         private void OnEnable()
         {
+            if (manager == null) manager = DialogueEventManager.Instance;
+            if (manager == null) return;
             manager.OnLineShown += HandleLineShown;
             manager.OnVisibleTextChanged += UpdateVisibleText;
             manager.OnAutoModeChanged += UpdateAutoButton;
             manager.OnDialogueEnded += HideWindow;
-            skipButton.onClick.AddListener(SkipDialogue);
-            autoButton.onClick.AddListener(ToggleAuto);
+            if (skipButton != null) skipButton.onClick.AddListener(SkipDialogue);
+            if (autoButton != null) autoButton.onClick.AddListener(ToggleAuto);
             UpdateAutoButton(manager.IsAutoMode);
         }
 
         private void OnDisable()
         {
+            if (manager == null) return;
             manager.OnLineShown -= HandleLineShown;
             manager.OnVisibleTextChanged -= UpdateVisibleText;
             manager.OnAutoModeChanged -= UpdateAutoButton;
             manager.OnDialogueEnded -= HideWindow;
-            skipButton.onClick.RemoveListener(SkipDialogue);
-            autoButton.onClick.RemoveListener(ToggleAuto);
-            window.SetActive(false);
+            if (skipButton != null) skipButton.onClick.RemoveListener(SkipDialogue);
+            if (autoButton != null) autoButton.onClick.RemoveListener(ToggleAuto);
+            if (window != null) window.SetActive(false);
         }
 
         private void Update()
@@ -96,11 +102,11 @@ namespace InfraTown.EventSystem
 
         private void UpdateAutoButton(bool enabled)
         {
-            autoLabel.text = enabled ? "Auto ON" : "Auto";
-            autoButton.image.sprite = enabled && autoOnSprite != null ? autoOnSprite : autoOffSprite;
+            if (autoLabel != null) autoLabel.text = enabled ? "Auto ON" : "Auto";
+            if (autoButton != null && autoButton.image != null) autoButton.image.sprite = enabled && autoOnSprite != null ? autoOnSprite : autoOffSprite;
         }
 
-        private bool CanUseDialogueControls() => window.activeSelf && !manager.IsHeldByMenu;
+        private bool CanUseDialogueControls() => manager != null && window != null && window.activeSelf && !manager.IsHeldByMenu;
 
         private void SkipDialogue()
         {

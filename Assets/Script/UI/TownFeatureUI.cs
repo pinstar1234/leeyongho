@@ -16,7 +16,6 @@ namespace InfraTown.UI
     internal sealed class TownFeatureUI
     {
         private readonly DialogueTriggers _triggers;
-        private readonly GameOutcomeManager _outcome;
         private readonly RectTransform _goals;
         private readonly TMP_Text _goalText;
         private readonly Button _goalBack;
@@ -31,6 +30,7 @@ namespace InfraTown.UI
         private readonly Button _titleButton;
         private readonly RectTransform _saveNotice;
         private readonly TMP_Text _saveText;
+        private GameOutcomeManager _outcome;
         private AutoSaveManager _autoSave;
         private GameResult _pendingEnding;
         private float _hideSaveNoticeAt;
@@ -41,8 +41,6 @@ namespace InfraTown.UI
             MenuSkin skin, UnityEngine.Events.UnityAction closeGoals)
         {
             _triggers = triggers;
-            _outcome = GameOutcomeManager.Instance;
-            if (_outcome != null) _outcome.OnGameEnded += QueueEnding;
             _triggers.OnPlayerNameRequested += ShowName;
 
             _goals = CreatePanel(pauseBackdrop, "마을 목표", 494, skin);
@@ -91,8 +89,8 @@ namespace InfraTown.UI
             _modal.gameObject.SetActive(false);
 
             _saveNotice = CreateRect(canvas.transform, "Auto Save Status", 350, 52);
-            _saveNotice.anchorMin = _saveNotice.anchorMax = new Vector2(0.5f, 1f);
-            _saveNotice.anchoredPosition = new Vector2(0, -47);
+            _saveNotice.anchorMin = _saveNotice.anchorMax = new Vector2(0.28f, 1f);
+            _saveNotice.anchoredPosition = new Vector2(0, -140);
             var noticeBackground = AddImage(_saveNotice, new Color32(26, 43, 38, 240));
             if (skin?.IsConfigured == true)
             {
@@ -103,10 +101,12 @@ namespace InfraTown.UI
             _saveText = MakeText(_saveNotice, skin, 328, 44, 0, 21);
             UiAccessibility.Attach(_saveNotice);
             _saveNotice.gameObject.SetActive(false);
+            BindOutcome();
         }
 
         public bool Refresh()
         {
+            BindOutcome();
             if (_autoSave == null && AutoSaveManager.Instance != null)
             {
                 _autoSave = AutoSaveManager.Instance;
@@ -130,6 +130,15 @@ namespace InfraTown.UI
             bool visible = _namePanel.gameObject.activeSelf || _endingPanel.gameObject.activeSelf;
             if (_modal.gameObject.activeSelf != visible) _modal.gameObject.SetActive(visible);
             return visible;
+        }
+
+        private void BindOutcome()
+        {
+            var current = GameOutcomeManager.Instance;
+            if (_outcome == current) return;
+            if (_outcome != null) _outcome.OnGameEnded -= QueueEnding;
+            _outcome = current;
+            if (_outcome != null) _outcome.OnGameEnded += QueueEnding;
         }
 
         public void Dispose()
@@ -159,7 +168,7 @@ namespace InfraTown.UI
                     $"만족도 ‘좋음’ 주택 {goodRatio:P0} / 목표 {_outcome.RequiredGoodRatio:P0}\n" +
                     $"목표 비율 유지 {_outcome.GoodStreakWeeks} / {_outcome.RequiredGoodStreakWeeks}주\n" +
                     $"필수 시설  {facilities}{populationGoal}\n\n" +
-                    $"마을 만족도 ‘나쁨’ {_outcome.BadStreakWeeks} / {_outcome.DefeatBadStreakWeeks}주 연속";
+                    $"만족도 {_outcome.DefeatSatisfactionThreshold:F0}% 이하인 주 {_outcome.BadStreakWeeks} / {_outcome.DefeatBadStreakWeeks}주 (최근 {_outcome.DefeatWindowWeeks}주 중)"; // 자체 QA 2026-12-16: 패배 규칙이 '최근 24주 중 12주'로 바뀜 (예전 '12주 연속')
             }
             _goals.gameObject.SetActive(true);
             UIEventSystem.current?.SetSelectedGameObject(_goalBack.gameObject);

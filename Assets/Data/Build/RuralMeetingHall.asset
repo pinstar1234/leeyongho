@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97b82fe9a3c597e4397963b306ccadf4, type: 3}
+  m_Name: RuralMeetingHall
+  m_EditorClassIdentifier: 
+  buildingID: starter_meeting_hall
+  buildingName: "\uc61b \ub9c8\uc744\ud68c\uad00"
+  description: "\uC8FC\uBBFC \uBAA8\uC784, \uB9C8\uC744 \uB9CC\uC871\uB3C4 \uC0C1\uC2B9"
+  requiredPopulation: 0
+  unlockTier: 1
+  easyDescription: "\uC8FC\uBBFC\uB4E4\uC774 \uBAA8\uC774\uB294 \uACF3"
+  unlockMessage: "\uB9C8\uC744 \uC8FC\uBBFC\uB4E4\uC774 \uBAA8\uC77C \uACF3\uC774
+    \uC5C6\uB2E4\uACE0 \uD558\uB124\uC694"
+  constructionWeeks: 4
+  demolitionWeeks: 2
+  sizeType: 1
+  category: 1
+  requiredPower: 20
+  maintenanceCost: 100
+  constructionCost: 2000
+  housingCapacity: 0
+  satisfactionImpact: 6
+  satisfactionRadius: 7
+  powerSupplyRadius: 4
+  isPowerPole: 0
+  policePatrolCount: 0
+  fixedAccessTimeMinutes: 5
+  buildingPrefab: {fileID: 1859081566058687617, guid: cb79fea27c5f426faa938e8f4d7f04c8, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: cb79fea27c5f426faa938e8f4d7f04c8, type: 3}
+  buildingIcon: {fileID: 0}

@@ -112,8 +112,8 @@ namespace InfraTown.Tests
             _satisfaction.RecalculateSatisfaction(buildings);
 
             Assert.AreEqual(70f, nearHouse.GetComponent<HousingInstance>().CurrentSatisfaction);
-            Assert.AreEqual(55f, farHouse.GetComponent<HousingInstance>().CurrentSatisfaction);
-            Assert.AreEqual(62.5f, _satisfaction.CurrentAverageSatisfaction, 0.001f);
+            Assert.AreEqual(45f, farHouse.GetComponent<HousingInstance>().CurrentSatisfaction);
+            Assert.AreEqual(57.5f, _satisfaction.CurrentAverageSatisfaction, 0.001f);
         }
 
         [Test]
@@ -152,7 +152,19 @@ namespace InfraTown.Tests
         {
             _world = new TestWorld();
             _economy = _world.CreateManager<EconomyManager>();
+            TestWorld.Invoke(_economy, "set_CurrentMoney", 10000); // 구매 계산 기준 잔액 (시작 자금 기본값이 2026-12-16 5,000원으로 바뀜)
             _power = _world.CreateManager<PowerManager>();
+        }
+
+        [Test]
+        public void 첫_달_전력은_무료로_받는다()
+        {
+            // 사용자 결정 2026-12-16: 시작할 때 구매량만큼 받고 돈은 그대로
+            TestWorld.Invoke(_power, "Start");
+            Assert.AreEqual(_power.TargetPurchasedPower, _power.CurrentAvailablePower);
+            Assert.AreEqual(10000, _economy.CurrentMoney);
+            MonthlyPurchase(); // 둘째 달부터는 낸다
+            Assert.AreEqual(10000 - _power.MonthlyPurchaseCost, _economy.CurrentMoney);
         }
 
         [TearDown]
@@ -222,7 +234,7 @@ namespace InfraTown.Tests
             Assert.IsFalse(_power.IsHousingPowered(house));
             // 전봇대 망이 있으면 마을 전체 감점 대신 전기가 끊긴 주택만 감점
             Assert.AreEqual(0f, _power.GetPowerBlackoutSatisfactionPenalty());
-            Assert.AreEqual(15f, _power.GetHousingPowerPenalty(house));
+            Assert.AreEqual(25f, _power.GetHousingPowerPenalty(house));
         }
 
         [Test]
@@ -238,7 +250,7 @@ namespace InfraTown.Tests
             // 사용자 결정 2026-11-24: 부족 비율 마을 감점(예전 15)은 없애고, 전봇대가 없으면 주택이 꺼진 상태로 개별 감점
             Assert.AreEqual(0f, _power.GetPowerBlackoutSatisfactionPenalty(), 0.001f);
             Assert.IsFalse(_power.IsHousingPowered(house));
-            Assert.AreEqual(15f, _power.GetHousingPowerPenalty(house));
+            Assert.AreEqual(25f, _power.GetHousingPowerPenalty(house));
         }
 
         [Test]
@@ -250,15 +262,15 @@ namespace InfraTown.Tests
 
             Assert.IsFalse(_power.IsPowerShortage);
             Assert.IsFalse(_power.IsHousingPowered(house));
-            Assert.AreEqual(15f, _power.GetHousingPowerPenalty(house));
+            Assert.AreEqual(25f, _power.GetHousingPowerPenalty(house));
         }
 
         [Test]
-        public void 게임_시작시_첫달_전력을_바로_구매한다()
+        public void 게임_시작시_첫달_전력을_바로_받는다()
         {
             TestWorld.Invoke(_power, "Start");
             Assert.AreEqual(200, _power.CurrentAvailablePower);
-            Assert.AreEqual(8000, _economy.CurrentMoney);
+            Assert.AreEqual(10000, _economy.CurrentMoney); // 첫 달 무료 (2026-12-16)
         }
 
         [Test]

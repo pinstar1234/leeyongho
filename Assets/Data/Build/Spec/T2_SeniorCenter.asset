@@ -15,7 +15,7 @@ MonoBehaviour:
   buildingID: senior_center
   buildingName: "\uACBD\uB85C\uB2F9"
   description: "\uB178\uC778 \uB9CC\uC871\uB3C4 \uB300\uD3ED \uC99D\uAC00"
-  requiredPopulation: 50
+  requiredPopulation: 300
   unlockTier: 2
   easyDescription: "\uD560\uBA38\uB2C8, \uD560\uC544\uBC84\uC9C0\uAC00 \uC26C\uB294
     \uACBD\uB85C\uB2F9"
@@ -35,6 +35,6 @@ MonoBehaviour:
   isPowerPole: 0
   policePatrolCount: 0
   fixedAccessTimeMinutes: 5
-  buildingPrefab: {fileID: 160117737285177677, guid: 726f8fec96b10e7428553df93a4c522d, type: 3}
-  previewPrefab: {fileID: 160117737285177677, guid: 726f8fec96b10e7428553df93a4c522d, type: 3}
+  buildingPrefab: {fileID: 1859081566058687617, guid: fc127d3e4ed543debf5a3c3e4f89f1dd, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: fc127d3e4ed543debf5a3c3e4f89f1dd, type: 3}
   buildingIcon: {fileID: 0}

@@ -15,7 +15,7 @@ MonoBehaviour:
   buildingID: convenience_store
   buildingName: "\uD3B8\uC758\uC810"
   description: "\uC0DD\uD544\uD488 \uACF5\uAE09, \uB9CC\uC871\uB3C4 \uC99D\uAC00"
-  requiredPopulation: 50
+  requiredPopulation: 300
   unlockTier: 2
   easyDescription: "\uB9DB\uC788\uB294 \uACFC\uC790\uC640 \uBB3C\uAC74\uC744 \uC0AC\uB294
     \uACF3"
@@ -35,6 +35,6 @@ MonoBehaviour:
   isPowerPole: 0
   policePatrolCount: 0
   fixedAccessTimeMinutes: 3
-  buildingPrefab: {fileID: 160117737285177677, guid: 726f8fec96b10e7428553df93a4c522d, type: 3}
-  previewPrefab: {fileID: 160117737285177677, guid: 726f8fec96b10e7428553df93a4c522d, type: 3}
+  buildingPrefab: {fileID: 1859081566058687617, guid: 37a2d377386f41be9227ef9eb9dfe146, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: 37a2d377386f41be9227ef9eb9dfe146, type: 3}
   buildingIcon: {fileID: 0}

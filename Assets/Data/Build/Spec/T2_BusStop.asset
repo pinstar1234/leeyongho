@@ -15,7 +15,7 @@ MonoBehaviour:
   buildingID: bus_stop
   buildingName: "\uBC84\uC2A4 \uC815\uB958\uC7A5"
   description: "\uC774\uB3D9\uC131 \uC81C\uACF5, \uB9CC\uC871\uB3C4 \uC99D\uAC00"
-  requiredPopulation: 50
+  requiredPopulation: 300
   unlockTier: 2
   easyDescription: "\uBC84\uC2A4 \uD0C0\uB294 \uACF3"
   unlockMessage: "\uC5B4\uB974\uC2E0 \uD55C \uBD84\uC774 \uBCD1\uC6D0 \uAC00\uB824\uACE0
@@ -34,6 +34,6 @@ MonoBehaviour:
   isPowerPole: 0
   policePatrolCount: 0
   fixedAccessTimeMinutes: 5
-  buildingPrefab: {fileID: 160117737285177677, guid: 726f8fec96b10e7428553df93a4c522d, type: 3}
-  previewPrefab: {fileID: 160117737285177677, guid: 726f8fec96b10e7428553df93a4c522d, type: 3}
+  buildingPrefab: {fileID: 1859081566058687617, guid: 3ac0595961494dd8a39c80456bf1c609, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: 3ac0595961494dd8a39c80456bf1c609, type: 3}
   buildingIcon: {fileID: 0}

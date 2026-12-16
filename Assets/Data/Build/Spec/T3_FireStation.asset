@@ -16,7 +16,7 @@ MonoBehaviour:
   buildingName: "\uC18C\uBC29\uC11C"
   description: "\uD654\uC7AC \uC608\uBC29, \uBC18\uACBD 12\uD0C0\uC77C \uB9CC\uC871\uB3C4
     \uC99D\uAC00"
-  requiredPopulation: 150
+  requiredPopulation: 700
   unlockTier: 3
   easyDescription: "\uBD88\uC744 \uAEBC\uC8FC\uB294 \uC18C\uBC29\uC11C"
   unlockMessage: "\uBD88\uC5D0 \uC9D1\uC774 \uB2E4 \uD0C8 \uB54C\uAE4C\uC9C0 \uC18C\uBC29\uAD00\uC774
@@ -35,6 +35,6 @@ MonoBehaviour:
   isPowerPole: 0
   policePatrolCount: 0
   fixedAccessTimeMinutes: 5
-  buildingPrefab: {fileID: 1859081566058687617, guid: 09d9a55f889b0af44b17464f167785aa, type: 3}
-  previewPrefab: {fileID: 1859081566058687617, guid: 09d9a55f889b0af44b17464f167785aa, type: 3}
+  buildingPrefab: {fileID: 1859081566058687617, guid: 1fa2a3da99bf4647ae75d7f81790c43c, type: 3}
+  previewPrefab: {fileID: 1859081566058687617, guid: 1fa2a3da99bf4647ae75d7f81790c43c, type: 3}
   buildingIcon: {fileID: 0}

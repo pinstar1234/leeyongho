@@ -206,7 +206,7 @@ namespace InfraTown.Tests.Playtest
             Place("convenience_store", 40, 20, "rotated_store");
             manager.CancelBuildingMode();
 
-            EconomyManager.Instance.SetGovernmentSubsidyAmount(15100);
+            EconomyManager.Instance.SetGovernmentSubsidyAmount(8100); // 인구 300명 최대 8,600 안 (2026-12-16 지원금 5,000 + 인구×12)
             PowerManager.Instance.SetTargetPurchasedPower(1230);            InfraTown.Gas.GasManager.Instance.SetTargetPurchasedGas(470);
             yield return WaitWeeks(4); // 월 정산·주간 틱·튜토리얼 진행 (튜토리얼 7주 중간에 저장)
             TimeManager.Instance.SetGameSpeed(GameSpeed.Fast);
@@ -216,8 +216,10 @@ namespace InfraTown.Tests.Playtest
             if (hasDialogue) { dialogueManager.UseEasyText = true; dialogueManager.SetAutoMode(true); }
             else Note("⚠ 이 씬에는 DialogueEventManager(대화 시스템)가 없음 → 대화·이야기·튜토리얼 저장은 확인할 수 없음 (값이 비어 있는 채로 비교)");
             // 오프닝·튜토리얼은 DialogueTriggers가 띄움 — 대화 관리자·대화창만 있고 트리거가 없는 씬(2Park 1, 2026-11-26 Jinyu234)도 있음
-            bool hasStory = hasDialogue && Object.FindObjectOfType<Dlg.DialogueTriggers>() != null;
-            if (hasDialogue && !hasStory) Note("⚠ 이 씬에는 대화 관리자는 있지만 DialogueTriggers가 없음 → 오프닝·필수 시설 대사·튜토리얼이 나오지 않아 그 저장은 확인할 수 없음");
+            var storyTriggers = Object.FindObjectOfType<Dlg.DialogueTriggers>();
+            bool hasStory = hasDialogue && storyTriggers != null && !storyTriggers.FacilitiesOnly; // '시설 대사만' 씬(Map_Build)은 오프닝·튜토리얼이 없음
+            if (storyTriggers != null && storyTriggers.FacilitiesOnly) Note("이 씬의 대화 트리거는 '시설 대사만'(facilitiesOnly) → 오프닝·튜토리얼 저장은 확인할 수 없음");
+            if (hasDialogue && storyTriggers == null) Note("⚠ 이 씬에는 대화 관리자는 있지만 DialogueTriggers가 없음 → 오프닝·필수 시설 대사·튜토리얼이 나오지 않아 그 저장은 확인할 수 없음");
             yield return Frames(2);
 
             var fullBefore = FullState(SaveSystem.CaptureCurrentGame());
@@ -271,7 +273,7 @@ namespace InfraTown.Tests.Playtest
             Check("인구·수용 인구", after.population == before.population && after.capacity == before.capacity, $"{before.population}/{before.capacity} → {after.population}/{after.capacity}");
             Check("전력 (보유·다음 달 구매량·사용량)", after.powerAvailable == before.powerAvailable && after.powerTarget == before.powerTarget && after.powerUsed == before.powerUsed,
                 $"{before.powerUsed}/{before.powerAvailable}({before.powerTarget}) → {after.powerUsed}/{after.powerAvailable}({after.powerTarget})");
-            Check("가스 (보유·다음 달 구매량·사용량)", after.gasAvailable == before.gasAvailable && after.gasTarget == before.gasTarget && after.gasUsed == before.gasUsed && after.gasTarget == 470,
+            Check("가스 (보유·다음 달 구매량·사용량)", after.gasAvailable == before.gasAvailable && after.gasTarget == before.gasTarget && after.gasUsed == before.gasUsed && after.gasTarget == Mathf.Min(470, InfraTown.Gas.GasManager.Instance.MaxPurchasableGas),
                 $"{before.gasUsed}/{before.gasAvailable}({before.gasTarget}) → {after.gasUsed}/{after.gasAvailable}({after.gasTarget})");
             Check("만족도·미설치 감점", Mathf.Abs(after.satisfaction - before.satisfaction) < 0.01f && Mathf.Approximately(after.missingPenalty, before.missingPenalty),
                 $"{before.satisfaction:F2} → {after.satisfaction:F2}");
