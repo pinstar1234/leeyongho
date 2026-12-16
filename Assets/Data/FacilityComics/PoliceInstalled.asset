@@ -23,7 +23,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: 80739dc3a7c344745bdd9b96764048b4, type: 3}
     newPage: 0
     pageRect:
@@ -32,7 +32,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: 8e59adb188b40a547a163b57c5ee432d, type: 3}
     newPage: 0
     pageRect:
@@ -41,7 +41,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: acdb1c958f22ab3429e84dd71cf28dd2, type: 3}
     newPage: 0
     pageRect:
@@ -50,7 +50,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: 1f2d39ae0271fca4d8b5b3dd73453591, type: 3}
     newPage: 0
     pageRect:
@@ -59,7 +59,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: b8b2b464f3b4561439ee570a45115dc5, type: 3}
     newPage: 0
     pageRect:
@@ -68,7 +68,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: 92634ccaf233b6549b0ab1da578fcd8c, type: 3}
     newPage: 0
     pageRect:
@@ -77,7 +77,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: 3ec48b3e160b7544bb7c5462e170389e, type: 3}
     newPage: 1
     pageRect:
@@ -86,7 +86,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: 98b065e4b9b648c42841cbca5a2d5ece, type: 3}
     newPage: 0
     pageRect:
@@ -95,7 +95,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: 9fc3a1726d113554b817165acd635d2a, type: 3}
     newPage: 0
     pageRect:
@@ -104,7 +104,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: 40d3557a1f3dd3a4c9c7db9bb979714c, type: 3}
     newPage: 0
     pageRect:
@@ -113,7 +113,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: eeb4b583c939a6449a2344deb4716589, type: 3}
     newPage: 0
     pageRect:
@@ -122,7 +122,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   - image: {fileID: 21300000, guid: fcddec0f349f72c4c80fa6c550d51cc5, type: 3}
     newPage: 0
     pageRect:
@@ -131,7 +131,7 @@ MonoBehaviour:
       y: 0
       width: 1
       height: 1
-    autoAdvanceSeconds: 0
+    autoAdvanceSeconds: 3
   pauseGame: 1
   playOnce: 0
   skippable: 1

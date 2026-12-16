@@ -28,6 +28,7 @@ public class MainMenuManager : MonoBehaviour
     private Button _modalButton;
     private TextMeshProUGUI _status;
     private bool _openingGame;
+    private UiColorTheme _colorTheme;
 
     private void Start()
     {
@@ -57,6 +58,7 @@ public class MainMenuManager : MonoBehaviour
         rect.anchorMin = rect.anchorMax = new Vector2(1f, 0.5f);
         rect.anchoredPosition = new Vector2(-224, -266);
         _status = GamePauseMenu.CreateLabel(rect, "", 19);
+        _colorTheme = new UiColorTheme(gameObject.scene);
     }
 
     private void Update()
@@ -64,6 +66,10 @@ public class MainMenuManager : MonoBehaviour
         if (!_openingGame && _overlay != null && _overlay.gameObject.activeSelf && Input.GetKeyDown(KeyCode.Escape))
             ClosePanel();
     }
+
+    private void LateUpdate() => _colorTheme?.Refresh();
+
+    private void OnDestroy() => _colorTheme?.Dispose();
 
     public void OnClickStart()
     {

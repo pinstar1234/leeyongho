@@ -28,6 +28,10 @@ namespace InfraTown.Building
     public class BuildingManager : MonoBehaviour
     {
         public static BuildingManager Instance { get; private set; }
+        [SerializeField] private string constructionPriceUnit = "원";
+
+        internal static string FormatBuildingCost(int amount) =>
+            $"{amount:N0} {Instance?.constructionPriceUnit ?? "원"}";
 
         [Header("건물 DB (ScriptableObjects)")]
         [SerializeField] private List<BuildingData> buildingDatabase;
@@ -623,7 +627,7 @@ namespace InfraTown.Building
 
             // 화면 안내 (Jinyu12의 토스트 문구, 자금 부족은 필요 금액까지)
             string toast = reason == MoneyShortPlacementError
-                ? $"💰 건설 자금이 부족합니다! (필요 자금: {data.constructionCost:N0}원)"
+                ? $"💰 건설 자금이 부족합니다! (필요 자금: {FormatBuildingCost(data.constructionCost)})"
                 : $"⚠️ {reason}";
             ToastUIManager.Instance?.ShowToast(toast);
         }
@@ -744,7 +748,7 @@ namespace InfraTown.Building
             else
             {
                 string toast = placed == 0
-                    ? (firstReason == MoneyShortPlacementError ? $"건설 자금이 부족합니다! (1개당 {data.constructionCost:N0}원)" : firstReason)
+                    ? (firstReason == MoneyShortPlacementError ? $"건설 자금이 부족합니다! (1개당 {FormatBuildingCost(data.constructionCost)})" : firstReason)
                     : $"'{data.buildingName}' {placed}개 건설, {failed}개는 지을 수 없습니다. ({firstReason})";
                 ToastUIManager.Instance?.ShowToast(toast);
             }

@@ -62,11 +62,13 @@ namespace InfraTown.UI
         private TownFeatureUI _townFeatures;
         private Button _goalsButton;
         private System.Action _refreshSettings;
+        private UiColorTheme _colorTheme;
 
         private void Start()
         {
             ReadSettings();
             BuildMenu();
+            _colorTheme = new UiColorTheme(gameObject.scene);
         }
 
         private void Update()
@@ -85,6 +87,7 @@ namespace InfraTown.UI
         private void LateUpdate()
         {
             if (_townFeatures != null) IsTownModalOpen = _townFeatures.Refresh();
+            _colorTheme?.Refresh();
             if (_menuFocusMarker == null || !_menu.gameObject.activeInHierarchy) return;
 
             var selected = UIEventSystem.current?.currentSelectedGameObject;
@@ -131,6 +134,7 @@ namespace InfraTown.UI
 
         private void OnDestroy()
         {
+            _colorTheme?.Dispose();
             if (_townFeatures != null)
             {
                 _townFeatures.Dispose();
@@ -241,23 +245,26 @@ namespace InfraTown.UI
         private static RectTransform CreateSettingsPanel(Transform parent, UnityEngine.Events.UnityAction back, out Button backButton,
             MenuSkin skin, bool includeEasyText, out System.Action refreshAccessibility)
         {
-            var panel = CreatePanel(parent, "게임 설정", 688, skin);
+            var panel = CreatePanel(parent, "게임 설정", 768, skin);
             panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 560);
-            var sensitivity = CreateSlider(panel, "마우스 감도", 218, 0.25f, 2f, MouseSensitivity, value =>
+            var sensitivity = CreateSlider(panel, "마우스 감도", 258, 0.25f, 2f, MouseSensitivity, value =>
             {
                 MouseSensitivity = value;
                 PlayerPrefs.SetFloat(SensitivityKey, value);
             }, skin);
-            var volume = CreateSlider(panel, "전체 음량", 140, 0f, 1f, AudioListener.volume, value =>
+            var volume = CreateSlider(panel, "전체 음량", 180, 0f, 1f, AudioListener.volume, value =>
             {
                 AudioListener.volume = value;
                 PlayerPrefs.SetFloat(VolumeKey, value);
             }, skin);
             var sizeNames = new[] { "기본", "크게", "아주 크게" };
             var sizeButtons = new Button[sizeNames.Length];
-            var sizeCaption = CreateLabel(CreateRect(panel, "Text Size Caption", 400, 42, 0, 74), "", 26);
-            if (skin?.IsConfigured == true) sizeCaption.color = MenuInk;
-            var contrastButton = CreateButton(panel, "높은 대비", -42,
+            var sizeCaption = CreateLabel(CreateRect(panel, "Text Size Caption", 400, 42, 0, 114), "", 26);
+            var themeOptions = new[] { (Mode: UiColorMode.White, Label: "화이트"), (Mode: UiColorMode.Dark, Label: "다크") };
+            var themeButtons = new Button[themeOptions.Length];
+            var themeCaption = CreateLabel(CreateRect(panel, "UI Color Mode", 400, 30, 0, -48), "", 23);
+            if (skin?.IsConfigured == true) sizeCaption.color = themeCaption.color = MenuInk;
+            var contrastButton = CreateButton(panel, "높은 대비", -2,
                 () => UiAccessibility.SetOptions(UiAccessibility.TextSize, !UiAccessibility.HighContrast), 54, skin);
             var contrastLabel = contrastButton.GetComponentInChildren<TextMeshProUGUI>();
             Button easyTextButton = null;
@@ -265,7 +272,7 @@ namespace InfraTown.UI
             if (includeEasyText)
             {
                 SetButtonPosition(contrastButton, -113, 208);
-                easyTextButton = CreateButton(panel, "쉬운 대화", -42, () =>
+                easyTextButton = CreateButton(panel, "쉬운 대화", -2, () =>
                 {
                     var dialogue = DialogueEventManager.Instance;
                     if (dialogue != null) dialogue.UseEasyText = !dialogue.UseEasyText;
@@ -277,42 +284,52 @@ namespace InfraTown.UI
             for (int i = 0; i < sizeButtons.Length; i++)
             {
                 int choice = i;
-                var button = CreateButton(panel, sizeNames[i], 24, () =>
+                var button = CreateButton(panel, sizeNames[i], 64, () =>
                 {
                     UiAccessibility.SetOptions(choice, UiAccessibility.HighContrast);
                     RefreshAccessibilityControls();
                 }, 52, skin);
-                var rect = (RectTransform)button.transform;
-                rect.sizeDelta = new Vector2(138, 52);
-                rect.anchoredPosition = new Vector2((i - 1) * 153, 24);
+                SetButtonPosition(button, (i - 1) * 153, 138);
                 sizeButtons[i] = button;
+            }
+            for (int i = 0; i < themeButtons.Length; i++)
+            {
+                var choice = themeOptions[i];
+                var button = CreateButton(panel, choice.Label, -91, () =>
+                {
+                    UiColorTheme.SetMode(choice.Mode);
+                    RefreshAccessibilityControls();
+                }, 48, skin);
+                SetButtonPosition(button, i == 0 ? -113 : 113, 204);
+                themeButtons[i] = button;
             }
             var resolutions = DisplayResolutionSettings.GetOptions();
             int selectedResolution = DisplayResolutionSettings.InitialIndex(resolutions);
-            var resolutionHeading = CreateLabel(CreateRect(panel, "Resolution Heading", 310, 32, 0, -94), "화면 해상도", 23);
-            var resolutionLabel = CreateLabel(CreateRect(panel, "Resolution Value", 280, 48, 0, -138), "", 28);
+            var resolutionHeading = CreateLabel(CreateRect(panel, "Resolution Heading", 310, 32, 0, -142), "화면 해상도", 23);
+            var resolutionLabel = CreateLabel(CreateRect(panel, "Resolution Value", 280, 48, 0, -184), "", 28);
             if (skin?.IsConfigured == true)
                 resolutionHeading.color = resolutionLabel.color = MenuInk;
-            var lowerResolution = CreateButton(panel, "<", -138, () => ChangeResolutionChoice(-1), 48, skin);
-            var higherResolution = CreateButton(panel, ">", -138, () => ChangeResolutionChoice(1), 48, skin);
+            var lowerResolution = CreateButton(panel, "<", -184, () => ChangeResolutionChoice(-1), 48, skin);
+            var higherResolution = CreateButton(panel, ">", -184, () => ChangeResolutionChoice(1), 48, skin);
             SetButtonPosition(lowerResolution, -186, 66);
             SetButtonPosition(higherResolution, 186, 66);
-            var applyResolution = CreateButton(panel, "해상도 적용", -198, () =>
+            var applyResolution = CreateButton(panel, "해상도 적용", -239, () =>
             {
                 DisplayResolutionSettings.Apply(resolutions[selectedResolution]);
                 resolutionHeading.text = "해상도 설정 저장됨";
             }, 48, skin, primary: true);
 
-            var resetButton = CreateButton(panel, "기본값", -265, () =>
+            var resetButton = CreateButton(panel, "기본값", -305, () =>
             {
                 sensitivity.value = DefaultSensitivity;
                 volume.value = DefaultVolume;
                 UiAccessibility.SetOptions(0, false);
+                UiColorTheme.SetMode(UiColorMode.White);
                 if (includeEasyText && DialogueEventManager.Instance != null)
                     DialogueEventManager.Instance.UseEasyText = false;
                 RefreshAccessibilityControls();
             }, skin: skin);
-            backButton = CreateButton(panel, "뒤로", -265, back, 54, skin);
+            backButton = CreateButton(panel, "뒤로", -305, back, 54, skin);
             SetButtonPosition(resetButton, -113, 204);
             SetButtonPosition(backButton, 113, 204);
             bool canChooseResolution = resolutions.Count > 1;
@@ -322,6 +339,7 @@ namespace InfraTown.UI
                 sensitivity, volume, sizeButtons[0], sizeButtons[1], sizeButtons[2], contrastButton
             };
             if (easyTextButton != null) settingsControls.Add(easyTextButton);
+            settingsControls.AddRange(themeButtons);
             if (canChooseResolution)
             {
                 settingsControls.Add(lowerResolution);
@@ -341,12 +359,20 @@ namespace InfraTown.UI
                 sizeButtons[i].navigation = navigation;
             }
             Selectable resolutionControl = canChooseResolution ? lowerResolution : applyResolution;
-            if (easyTextButton != null) LinkHorizontalPair(contrastButton, easyTextButton, sizeButtons[1], resolutionControl);
-            if (canChooseResolution) LinkHorizontalPair(lowerResolution, higherResolution, contrastButton, applyResolution);
-            else if (easyTextButton != null)
+            if (easyTextButton != null) LinkHorizontalPair(contrastButton, easyTextButton, sizeButtons[1], themeButtons[0]);
+            else
+            {
+                var navigation = contrastButton.navigation;
+                navigation.selectOnUp = sizeButtons[1];
+                navigation.selectOnDown = themeButtons[0];
+                contrastButton.navigation = navigation;
+            }
+            LinkHorizontalPair(themeButtons[0], themeButtons[1], contrastButton, resolutionControl);
+            if (canChooseResolution) LinkHorizontalPair(lowerResolution, higherResolution, themeButtons[0], applyResolution);
+            else
             {
                 var navigation = applyResolution.navigation;
-                navigation.selectOnUp = contrastButton;
+                navigation.selectOnUp = themeButtons[0];
                 applyResolution.navigation = navigation;
             }
             LinkHorizontalPair(resetButton, backButton, applyResolution, sensitivity);
@@ -376,6 +402,13 @@ namespace InfraTown.UI
                 sizeCaption.text = $"글자 크기: {sizeNames[current]}";
                 for (int i = 0; i < sizeButtons.Length; i++)
                     SetMenuSelection(sizeButtons[i], i == current, skin);
+                UiColorMode theme = UiColorTheme.Mode;
+                for (int i = 0; i < themeButtons.Length; i++)
+                {
+                    bool selected = themeOptions[i].Mode == theme;
+                    if (selected) themeCaption.text = $"UI 색상: {themeOptions[i].Label}";
+                    SetMenuSelection(themeButtons[i], selected, skin);
+                }
                 contrastLabel.text = UiAccessibility.HighContrast ? "높은 대비: 켜짐" : "높은 대비: 꺼짐";
                 if (skin?.IsConfigured == true) SetMenuSelection(contrastButton, UiAccessibility.HighContrast, skin);
                 if (easyTextButton != null)
