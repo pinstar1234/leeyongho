@@ -90,6 +90,9 @@ namespace InfraTown.Save
         /// <summary>필수 시설 미설치 누적 감점 (ServiceType 정수값과 감점을 같은 순서로)</summary>
         public List<int> missingPenaltyServices = new List<int>();
         public List<float> missingPenaltyValues = new List<float>();
+        /// <summary>해금된 채 없었던 주 수 (미설치 감점 유예, 2026-12-16). 없던 파일은 0 = 유예부터</summary>
+        public List<int> missingWeekServices = new List<int>();
+        public List<int> missingWeekValues = new List<int>();
     }
 
     [Serializable]

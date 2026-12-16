@@ -23,6 +23,7 @@ namespace InfraTown.Satisfaction
 
         private void Start()
         {
+            InfraTown.Core.TextFit.ShrinkToFit(satisfactionText); // 자체 QA 2026-12-16: Map_Build HUD에서 넘쳤음
             if (SatisfactionManager.Instance != null)
             {
                 SatisfactionManager.Instance.OnSatisfactionChanged += UpdateUI;

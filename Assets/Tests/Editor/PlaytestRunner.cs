@@ -219,12 +219,15 @@ namespace InfraTown.Tests.Playtest
                 int gIdx = rest.IndexOf('g'); // balance_pNsKgG = 성향 세대 G (10회차마다 새로 생성, 자체 QA 2026-12-16)
                 PersonaGeneration = 0;
                 if (gIdx > 0) { int.TryParse(rest.Substring(gIdx + 1), out int gen); PersonaGeneration = Mathf.Max(0, gen); rest = rest.Substring(0, gIdx); }
+                int runs = 10; // balance_pNsKnM = seed M개만 (한 성향을 여러 작업으로 나눠 동시에 돌릴 때, 자체 QA 17회차)
+                int nIdx = rest.IndexOf('n');
+                if (nIdx > 0) { int.TryParse(rest.Substring(nIdx + 1), out runs); runs = Mathf.Clamp(runs, 1, 10); rest = rest.Substring(0, nIdx); }
                 int sIdx = rest.IndexOf('s');
                 int offset = 0;
                 if (sIdx > 0) int.TryParse(rest.Substring(sIdx + 1), out offset);
                 int.TryParse(sIdx > 0 ? rest.Substring(0, sIdx) : rest, out int persona);
                 if (persona > RandomPersonaLastId) { Note($"성향 {persona}: 이 세대({PersonaGeneration})에는 성향이 {RandomPersonaLastId}번까지라 건너뜀"); yield break; }
-                yield return PersonaBatch(Mathf.Clamp(persona, 1, RandomPersonaLastId), Mathf.Max(0, offset)); // PlaytestPersonas.cs — 성향별 seed 10개 (6~10은 자체 QA 2026-12-16 추가, 11~20은 무작위 성향)
+                yield return PersonaBatch(Mathf.Clamp(persona, 1, RandomPersonaLastId), Mathf.Max(0, offset), runs); // PlaytestPersonas.cs — 성향별 seed 10개 (6~10은 자체 QA 2026-12-16 추가, 11~20은 무작위 성향)
                 yield break;
             }
             if (mode == "assets")
@@ -235,6 +238,22 @@ namespace InfraTown.Tests.Playtest
             // 튜토리얼·대화 모드는 씬 그대로 (시작 마을도 실제 흐름의 일부), 나머지는 빈 맵에서
             if (!tutorialMode && mode != "dialogue") yield return ClearPreplacedBuildings();
             UseScenarioUnlocks();
+
+            string stressMode = SessionState.GetString(ModeKey, "full");
+            if (stressMode.StartsWith("stress_")) // stress_K 또는 stress_KsS (PlaytestStress.cs — 이상한 성향 버그 검수, 자체 QA 2026-12-16)
+            {
+                string rest = stressMode.Substring(7); int si = rest.IndexOf('s'); int sd = 1;
+                if (si > 0) int.TryParse(rest.Substring(si + 1), out sd);
+                int.TryParse(si > 0 ? rest.Substring(0, si) : rest, out int kind);
+                yield return StressScenario(kind, 7000 + kind * 100 + sd);
+                yield break;
+            }
+
+            if (SessionState.GetString(ModeKey, "full") == "ui")
+            {
+                yield return UiScreensScenario(); // PlaytestUi.cs — 창마다 UI 문제·도움말 내용 확인 (자체 QA 2026-12-16)
+                yield break;
+            }
 
             if (SessionState.GetString(ModeKey, "full") == "save")
             {
@@ -279,13 +298,14 @@ namespace InfraTown.Tests.Playtest
 
             if (dialogueTriggers != null)
             {
-                if (AutoSkipDialogues) yield return Frames(3); // 대화창이 있는 씬: 설치 대사를 넘길 시간
+                if (AutoSkipDialogues) // 대화창이 있는 씬: 설치 대사를 넘길 시간 (필수 시설 4종 × 비서·인물·이장님·주인공 + 시설 컷 — 한 프레임에 하나씩 넘김)
+                    for (int f = 0; f < 120 && (InfraTown.EventSystem.DialogueEventManager.Instance?.IsPlaying == true || InfraTown.EventSystem.CutsceneManager.Instance?.IsPlaying == true || f < 3); f++) yield return Frames(1);
                 var dialogue = InfraTown.EventSystem.DialogueEventManager.Instance;
                 Check("[대화] 씬에 대화 매니저 있음", dialogue != null);
                 Check("[대화] 필수 시설 4종을 처음 지을 때 설치 대사", firstInstalled.Count == 4,
                     string.Join(", ", firstInstalled));
                 Check("[대화] 대사가 끝나면 게임이 멈춘 채로 남지 않음 (대화창이 없으면 콘솔에만, 있으면 넘긴 뒤)",
-                    dialogue != null && !dialogue.IsPlaying && !TimeManager.Instance.IsEventPaused);
+                    dialogue != null && !dialogue.IsPlaying && !TimeManager.Instance.IsEventPaused, PauseStateDetail());
                 if (AutoSkippedDialogues.Count > 0)
                     Note($"[대화] 대화창이 있는 씬이라 플레이어처럼 바로 넘긴 대사 {AutoSkippedDialogues.Count}개: {string.Join(", ", AutoSkippedDialogues.Distinct().Take(10))}");
                 Note($"[대화] 지금까지 재생된 대화 {dialogue?.PlayedDialogueIds.Count}개: {string.Join(", ", dialogue?.PlayedDialogueIds ?? new string[0])}");
@@ -523,7 +543,8 @@ namespace InfraTown.Tests.Playtest
             string colon = separate ? "" : ":";
             UiText(overview, "populationText", $"{pop.CurrentPopulation}명 / 한계{colon} {pop.MaxPopulationCapacity}명");
             UiText(overview, "satisfactionText", $"{Mathf.RoundToInt(sat.CurrentAverageSatisfaction)}%");
-            UiText(overview, "subsidyText", $"{eco.GetRequestedSubsidy():N0} 원 / 최대{colon} {eco.GetMaxEligibleSubsidy():N0} 원");
+            string won = TestWorld.GetField<string>(overview, "moneyUnit"); // 자금 단위 (사용자 확인 2026-12-16: 만 원)
+            UiText(overview, "subsidyText", $"{eco.GetRequestedSubsidy():N0} {won} / 최대{colon} {eco.GetMaxEligibleSubsidy():N0} {won}");
             UiText(overview, "patrolCountText", $"{service.DailyPolicePatrolCount} 회");
             UiText(overview, "hospitalTimeText", $"{service.HospitalAccessTime:F1} 분");
             UiText(overview, "fireStationTimeText", $"{service.FireStationAccessTime:F1} 분");
@@ -540,7 +561,7 @@ namespace InfraTown.Tests.Playtest
                 yield return Frames(1);
                 Check("슬라이더를 끝까지 올리면 신청 지원금 = 최대", eco.GetRequestedSubsidy() == eco.GetMaxEligibleSubsidy(),
                     $"{eco.GetRequestedSubsidy():N0}원");
-                UiText(overview, "subsidyText", $"{eco.GetRequestedSubsidy():N0} 원");
+                UiText(overview, "subsidyText", $"{eco.GetRequestedSubsidy():N0} {TestWorld.GetField<string>(overview, "moneyUnit")}");
             }
             else Note("subsidySlider 미연결");
 
@@ -560,7 +581,7 @@ namespace InfraTown.Tests.Playtest
                 Check("이번 달 보유 전력·잔액은 그대로 (다음 달부터 적용)",
                     power.CurrentAvailablePower == availableBefore && eco.CurrentMoney == moneyBefore,
                     $"보유 {power.CurrentAvailablePower} kW, 잔액 {eco.CurrentMoney:N0}");
-                UiText(overview, "powerPurchaseText", "600 kW (월 6,000 원)");
+                UiText(overview, "powerPurchaseText", $"600 kW (월 6,000 {TestWorld.GetField<string>(overview, "moneyUnit")})");
 
                 powerSlider.value = 300; // 사용량(505kW)보다 적게 → 부족 경고
                 yield return Frames(1);
@@ -1142,7 +1163,7 @@ namespace InfraTown.Tests.Playtest
             var outcome = GameOutcomeManager.Instance;
             outcome.ApplySaveState(new OutcomeSaveState());
             // 승리 인구 기준(2026-12-16 밸런스 1,500명)은 주택 30채(300명) 시나리오에서 닿지 않으므로 이 판정만 0으로 (기준 자체는 단위 테스트 OutcomeBalanceTests)
-            TestWorld.SetField(outcome, "requiredPopulation", 0);
+            TestWorld.SetField(outcome, "requiredVictoryPopulation", 0);
             Note("⚠ 승리 인구 기준 1,500명을 이 시나리오(300명 마을)에서는 메모리에서만 0으로");
             yield return Frames(2);
             Check("새 엔딩 판정 시작", outcome != null && outcome.Result == GameResult.None && outcome.WeeksElapsed == 0 && !outcome.IsGameOver && !TimeManager.Instance.IsEventPaused);
@@ -1408,6 +1429,16 @@ namespace InfraTown.Tests.Playtest
             var text = TestWorld.GetField<TextMeshProUGUI>(ui, field);
             if (text == null) { Note($"{field} 미연결"); return; }
             Check($"종합 현황 {field}", text.text.Contains(expectedPart), $"'{text.text.Replace("\n", " ")}'");
+        }
+
+        /// <summary>지금 시간을 멈추고 있는 것들 (실패 원인 확인용)</summary>
+        private static string PauseStateDetail()
+        {
+            var dlg = InfraTown.EventSystem.DialogueEventManager.Instance;
+            var cut = InfraTown.EventSystem.CutsceneManager.Instance;
+            var sources = TimeManager.Instance != null ? TestWorld.GetField<HashSet<object>>(TimeManager.Instance, "_pauseLockSources") : null;
+            string src = sources == null ? "?" : string.Join(", ", sources.Select(o => o is UnityEngine.Object uo ? (uo != null ? $"{uo.GetType().Name}({uo.name})" : "(삭제됨)") : o?.GetType().Name ?? "null"));
+            return $"대화 재생 {dlg?.IsPlaying} ({dlg?.CurrentDialogue?.dialogueId}), 컷씬 {cut?.IsPlaying}, 시간 정지 요청 [{src}]";
         }
 
         private static IEnumerator Frames(int n)

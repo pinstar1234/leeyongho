@@ -298,12 +298,12 @@ namespace InfraTown.Tests.Playtest
             }
         }
 
-        private static IEnumerator PersonaBatch(int personaId, int seedOffset = 0)
+        private static IEnumerator PersonaBatch(int personaId, int seedOffset = 0, int runs = PersonaRuns)
         {
-            Section($"P{personaId}. 성향별 밸런스 측정 — seed {PersonaRuns}개 (seed {personaId * 1000 + seedOffset + 1}~)");
+            Section($"P{personaId}. 성향별 밸런스 측정 — seed {runs}개 (seed {personaId * 1000 + seedOffset + 1}~)");
             BuildingManager.SkipDurationsForAutomatedTests = false; // 실제 공사 기간
             bool first = true;
-            for (int s = 1; s <= PersonaRuns; s++)
+            for (int s = 1; s <= runs; s++)
             {
                 int seed = personaId * 1000 + seedOffset + s;
                 // 다회차 (사용자 요청 2026-12-16): 배드엔딩이면 팁을 읽고 배운 것을 반영해 같은 seed로 다시, 해피엔딩이 나오면 그 seed는 끝 (최대 PersonaMaxAttempts회차)
@@ -321,7 +321,7 @@ namespace InfraTown.Tests.Playtest
                     Report.Add($"- {attempt}회차 뒤 배운 것: {learned}");
                 }
             }
-            Check($"성향 {personaId} — seed {PersonaRuns}개 × 최대 {PersonaMaxAttempts}회차 측정 완료", true);
+            Check($"성향 {personaId} — seed {runs}개 × 최대 {PersonaMaxAttempts}회차 측정 완료", true);
         }
 
         private const int PersonaMaxAttempts = 6;

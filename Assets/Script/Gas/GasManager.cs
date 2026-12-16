@@ -54,7 +54,7 @@ namespace InfraTown.Gas
         [Tooltip("가스가 전혀 없을 때 마을 전체 만족도 감점. 일부만 모자라면 부족 비율만큼")]
         [SerializeField] private float gasOutagePenalty = 80f; // 2026-12-16 밸런스 30 → 50 → 80(2차) (필드 이름을 바꿔 씬에 저장된 예전 30은 안 씀)
         [Tooltip("가스가 조금이라도 모자라면 받는 기본 감점 (2026-12-16 2차 밸런스, 임시값). 감점 = 이 값 + (gasOutagePenalty − 이 값) × 부족 비율")]
-        [SerializeField] private float gasShortageBasePenalty = 25f; // 2026-12-16 자체 QA 7회차: 목표(첫 판 초보 30% 미만·숙련 70% 이상)에 맞춰 0 → 25 — 다음 달 계절에 맞춰 사지 않는 초보를 가름 (임시값)
+        [SerializeField] private float gasShortageBasePenalty = 25f; // 2026-12-16 자체 QA 10회차 20 시험은 효과 작아 25 유지, 7회차: 목표(첫 판 초보 30% 미만·숙련 70% 이상)에 맞춰 0 → 25 — 다음 달 계절에 맞춰 사지 않는 초보를 가름 (임시값)
         [Tooltip("기본 감점은 인구가 이 값 이상일 때만 (처음 마을은 배우는 기간 — 부족 비율만큼만). 2026-12-16 2차 밸런스, 임시값")]
         [SerializeField] private int gasBasePenaltyFromPopulation = 300;
 

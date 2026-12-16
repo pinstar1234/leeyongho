@@ -346,7 +346,7 @@ namespace InfraTown.Tests
         public void 인구_기준에_못미치면_승리하지_않는다()
         {
             var population = _world.CreateManager<PopulationManager>();
-            TestWorld.SetField(_outcome, "requiredPopulation", 5);
+            TestWorld.SetField(_outcome, "requiredVictoryPopulation", 5);
             MakeGoodTown();
 
             Weeks(_outcome.VictoryWeeks + 30);

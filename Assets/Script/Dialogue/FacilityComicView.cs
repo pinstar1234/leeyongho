@@ -127,7 +127,7 @@ namespace InfraTown.EventSystem
             if (launcher != null) launcher.gameObject.SetActive(false);
             screen.gameObject.SetActive(true);
             shownFrame = Time.frameCount;
-            progress.text = $"{player.CurrentPageIndex + 1} 페이지     ·     {index + 1} / {total} 컷";
+            progress.text = $"{player.CurrentPageIndex + 1} 페이지     /     {index + 1} / {total} 컷";
             if (index == 0 || shot.newPage) ClearPage();
             if (used > 0) layers[used - 1].rectTransform.anchoredPosition = Vector2.zero;
             if (used == layers.Count)

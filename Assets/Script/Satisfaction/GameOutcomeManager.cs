@@ -41,7 +41,7 @@ namespace InfraTown.Core
         [SerializeField] private int requiredGoodStreakWeeks = TimeManager.WeeksPerMonth;
 
         [Tooltip("필요 인구 수 (사용자 결정 2026-12-16 밸런스: 1,500명, 임시값 — 기획서에 수치 없음)")]
-        [SerializeField] private int requiredPopulation = 1500;
+        [SerializeField] private int requiredVictoryPopulation = 1500; // 2026-12-16 자체 QA 9회차: 1,200 시험은 효과 없어 1,500 유지, 필드 이름을 바꿔 2Park 1 씬에 저장된 0을 무시
 
         [Tooltip("인프라 정상화에 필요한 필수 시설")]
         [SerializeField] private List<ServiceType> requiredServices = new List<ServiceType>
@@ -126,7 +126,7 @@ namespace InfraTown.Core
         public int VictoryWeeks => victoryYears * WeeksPerYear;
         public int RequiredGoodStreakWeeks => requiredGoodStreakWeeks;
         public float RequiredGoodRatio => requiredGoodRatio;
-        public int RequiredPopulation => requiredPopulation;
+        public int RequiredPopulation => requiredVictoryPopulation;
         public int DefeatBadStreakWeeks => defeatBadStreakWeeks;
         public IReadOnlyList<ServiceType> RequiredServices => requiredServices;
 
@@ -245,7 +245,7 @@ namespace InfraTown.Core
             return WeeksElapsed >= VictoryWeeks
                    && GoodStreakWeeks >= requiredGoodStreakWeeks
                    && IsInfrastructureNormalized()
-                   && CurrentPopulation >= requiredPopulation;
+                   && CurrentPopulation >= requiredVictoryPopulation;
         }
 
         /// <summary>

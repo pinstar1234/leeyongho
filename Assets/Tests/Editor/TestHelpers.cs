@@ -52,9 +52,9 @@ namespace InfraTown.Tests
             if (comp is PowerManager) { SetField(comp, "basePurchasablePower", 2000); SetField(comp, "powerPer100Population", 10f); } // 인구 전력 15(2차 밸런스)도 기존 계산 테스트는 예전 10
             if (comp is InfraTown.Gas.GasManager) { SetField(comp, "basePurchasableGas", 2000); SetField(comp, "gasOutagePenalty", 50f); SetField(comp, "gasShortageBasePenalty", 0f); } // 가스 부족 감점 80(2차)도 기존 테스트는 50
             // 승리 인구 기준(2026-12-16 밸런스 1,500명)은 엔딩 흐름을 보는 기존 테스트의 작은 마을에선 닿지 않으므로 0 (기준 자체는 OutcomeBalanceTests가 확인)
-            if (comp is GameOutcomeManager) SetField(comp, "requiredPopulation", 0);
+            if (comp is GameOutcomeManager) SetField(comp, "requiredVictoryPopulation", 0);
             // 필수 시설 미설치 감점(2026-12-16 2차 밸런스 주 3·최대 15)도 기존 테스트는 예전 값(주 2·최대 10)으로 (새 값은 OutcomeBalanceTests)
-            if (comp is SatisfactionManager) { SetField(comp, "missingPenaltyPerWeek", 2f); SetField(comp, "maxMissingPenaltyPerFacility", 10f); }
+            if (comp is SatisfactionManager) { SetField(comp, "missingPenaltyPerWeek", 2f); SetField(comp, "maxMissingPenaltyPerFacility", 10f); SetField(comp, "missingPenaltyGraceWeeks", 0); }
             // 지원금 공식(2026-12-16 밸런스 5,000 + 인구 × 20)도 지원금 회복·정산 예보 등 기존 계산 테스트는 예전 공식(15,000 + 인구 × 50)으로 (새 값은 OutcomeBalanceTests)
             if (comp is EconomyManager) { SetField(comp, "baseSubsidy", 15000); SetField(comp, "subsidyPerPerson", 50); SetField(comp, "subsidyFollowsMaxAtStart", false); }
             Invoke(comp, "Awake");

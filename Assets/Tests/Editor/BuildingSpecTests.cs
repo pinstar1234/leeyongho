@@ -89,12 +89,12 @@ namespace InfraTown.Tests
         }
 
         [Test]
-        public void 해금_인구는_T2_300_T3_400_T4_1200()
+        public void 해금_인구는_T2_300_T3_700_T4_1200()
         {
             // 사용자 결정 2026-12-16 (기본 맵 시작 인구 50명 기준)
             foreach (var d in LoadAll().Where(d => d.unlockTier >= 2))
             {
-                int expected = d.unlockTier == 2 ? 300 : d.unlockTier == 3 ? 400 : 1200; // T2는 2026-12-16 밸런스로 150 → 300
+                int expected = d.unlockTier == 2 ? 300 : d.unlockTier == 3 ? 700 : 1200; // T2는 2026-12-16 밸런스로 150 → 300, T3는 2026-12-17 사용자 결정 400 → 700
                 Assert.AreEqual(expected, d.requiredPopulation, d.name);
             }
         }

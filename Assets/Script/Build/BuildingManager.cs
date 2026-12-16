@@ -28,10 +28,10 @@ namespace InfraTown.Building
     public class BuildingManager : MonoBehaviour
     {
         public static BuildingManager Instance { get; private set; }
-        [SerializeField] private string constructionPriceUnit = "원";
+        [SerializeField] private string constructionPriceUnit = "만 원"; // 자금 단위는 만 원 (사용자 확인 2026-12-16)
 
         internal static string FormatBuildingCost(int amount) =>
-            $"{amount:N0} {Instance?.constructionPriceUnit ?? "원"}";
+            $"{amount:N0} {Instance?.constructionPriceUnit ?? "만 원"}";
 
         [Header("건물 DB (ScriptableObjects)")]
         [SerializeField] private List<BuildingData> buildingDatabase;
@@ -518,7 +518,7 @@ namespace InfraTown.Building
             if (!IsBuildingUnlocked(data))
             {
                 Debug.LogWarning($"[BuildingManager] '{data.buildingName}'은(는) 해금되지 않았습니다. (필요 인구수: {data.requiredPopulation}명)");
-                ToastUIManager.Instance?.ShowToast($"🔒 '{data.buildingName}' 해금에는 인구 {data.requiredPopulation}명이 필요합니다!");
+                ToastUIManager.Instance?.ShowToast($"'{data.buildingName}' 해금에는 인구 {data.requiredPopulation}명이 필요합니다!");
                 return;
             }
 
@@ -588,7 +588,7 @@ namespace InfraTown.Building
             if (!IsBuildingUnlocked(_selectedBuildingData))
             {
                 Debug.LogWarning("[BuildingManager] 해금 조건 미달로 건설할 수 없습니다.");
-                ToastUIManager.Instance?.ShowToast($"🔒 해금 조건(인구 {_selectedBuildingData.requiredPopulation}명)이 부족합니다!");
+                ToastUIManager.Instance?.ShowToast($"해금 조건(인구 {_selectedBuildingData.requiredPopulation}명)이 부족합니다!");
                 CancelBuildingMode();
                 return;
             }
@@ -627,8 +627,8 @@ namespace InfraTown.Building
 
             // 화면 안내 (Jinyu12의 토스트 문구, 자금 부족은 필요 금액까지)
             string toast = reason == MoneyShortPlacementError
-                ? $"💰 건설 자금이 부족합니다! (필요 자금: {FormatBuildingCost(data.constructionCost)})"
-                : $"⚠️ {reason}";
+                ? $"건설 자금이 부족합니다! (필요 자금: {FormatBuildingCost(data.constructionCost)})"
+                : $"{reason}";
             ToastUIManager.Instance?.ShowToast(toast);
         }
 

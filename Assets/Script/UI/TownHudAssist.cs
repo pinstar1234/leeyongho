@@ -59,7 +59,7 @@ namespace InfraTown.UI
                     _powerHeadingColor, ref _powerShortage);
             var gas = GasManager.Instance;
             if (gas != null)
-                UpdateShortage(gasHeading, "가스", " KG", gas.CurrentUsedGas - gas.CurrentAvailableGas,
+                UpdateShortage(gasHeading, "가스", " kg", gas.CurrentUsedGas - gas.CurrentAvailableGas,
                     _gasHeadingColor, ref _gasShortage);
         }
 

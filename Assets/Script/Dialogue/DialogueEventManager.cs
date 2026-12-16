@@ -405,9 +405,31 @@ namespace InfraTown.EventSystem
             if (string.IsNullOrEmpty(speaker) || IsProtagonist(speaker)) return null;
             foreach (var c in characters)
             {
-                if (c != null && c.name == speaker) return c.portrait;
+                if (c != null && c.name == speaker && c.portrait != null) return c.portrait;
             }
-            return null;
+            return LoadDefaultPortrait(speaker);
+        }
+
+        // 인물 기본 그림 (사용자 제공 2026-12-16, 배경 제거본): 씬의 characters에 그림을 넣지 않았으면 Resources/Portraits에서 이름으로 찾음.
+        // 씬에서 그림을 넣으면 그것이 우선. 이름 → 파일: DefaultPortraitFiles
+        public static readonly IReadOnlyDictionary<string, string> DefaultPortraitFiles = new Dictionary<string, string>
+        {
+            { "비서", "Portraits/secretary" },
+            { "이장님", "Portraits/chief" },
+            { "이장", "Portraits/chief" },
+            { "마을 꼬마", "Portraits/kid" },
+            { "꼬마", "Portraits/kid" },
+            { "젊은 부부", "Portraits/couple" },
+        };
+        private static readonly Dictionary<string, Sprite> _defaultPortraitCache = new Dictionary<string, Sprite>();
+
+        public static Sprite LoadDefaultPortrait(string speaker)
+        {
+            if (string.IsNullOrEmpty(speaker) || !DefaultPortraitFiles.TryGetValue(speaker.Trim(), out var path)) return null;
+            if (_defaultPortraitCache.TryGetValue(path, out var cached) && cached != null) return cached;
+            var sprite = Resources.Load<Sprite>(path);
+            _defaultPortraitCache[path] = sprite;
+            return sprite;
         }
 
         // ─── 이전 API 호환: 대화창을 직접 띄우는 코드가 시간만 멈추고 싶을 때 ───

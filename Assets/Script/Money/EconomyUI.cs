@@ -31,7 +31,7 @@ namespace InfraTown.Economy
             if (moneyText != null)
             {
                 // 천 단위 쉼표 표기 (예: 10,000 원)
-                moneyText.text = $"{currentBalance:N0} 원";
+                moneyText.text = $"{currentBalance:N0} 만 원"; // 자금 단위는 만 원 (사용자 확인 2026-12-16)
             }
         }
     }

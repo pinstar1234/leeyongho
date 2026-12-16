@@ -57,6 +57,13 @@ namespace InfraTown.Satisfaction
         [Tooltip("없는 시설 1종당 1주일마다 쌓이는 감점 (%)")]
         [SerializeField] private float missingPenaltyPerWeek = 3f; // 2026-12-16 2차 밸런스 2 → 3 (필드 이름을 바꿔 씬에 저장된 예전 2는 안 씀)
 
+        [Tooltip("해금된 뒤 이 주 수만큼은 없어도 감점을 쌓지 않음 (자체 QA 2026-12-16 11회차 시험, 임시값 — 소방·경찰이 함께 해금될 때 바로 대응하는 플레이어가 감점을 받지 않게)")]
+        [SerializeField] private int missingPenaltyGraceWeeks = 4;
+        public int MissingPenaltyGraceWeeks => missingPenaltyGraceWeeks;
+        private readonly Dictionary<ServiceType, int> _missingWeeks = new Dictionary<ServiceType, int>(); // 해금된 채 없었던 주 수 (공사 중 주는 세지 않음)
+        /// <summary>이 시설이 해금된 채 없었던 주 수 (유예 계산용)</summary>
+        public int GetMissingWeeks(ServiceType type) => _missingWeeks.TryGetValue(type, out int w) ? w : 0;
+
         [Tooltip("시설 1종당 감점 최대치 (%)")]
         [SerializeField] private float maxMissingPenaltyPerFacility = 16f; // 2026-12-16 2차 밸런스 10 → 16 (공사 중엔 멈추므로 미룬 만큼만 커짐, 필드 이름 변경으로 씬 값 무시)
 
@@ -101,6 +108,9 @@ namespace InfraTown.Satisfaction
                 // 공사 중이면 더 쌓이지도 회복되지도 않음 — 기획서 '개선 기대감' (2026-12-16 2차 밸런스: 바로 지으면 감점이 작고, 미룰수록 커짐)
                 if (missing && IsServiceUnderConstruction(type)) { if (current > 0f) _missingFacilityPenalties[type] = current; continue; }
 
+                if (missing) _missingWeeks[type] = GetMissingWeeks(type) + 1; else _missingWeeks.Remove(type);
+                if (missing && GetMissingWeeks(type) <= missingPenaltyGraceWeeks && current <= 0f) continue; // 해금 직후 유예
+
                 current = missing
                     ? Mathf.Min(current + missingPenaltyPerWeek, maxMissingPenaltyPerFacility)
                     : Mathf.Max(current - missingFacilityRecoveryPerWeek, 0f);
@@ -138,6 +148,11 @@ namespace InfraTown.Satisfaction
                 s.missingPenaltyServices.Add((int)pair.Key);
                 s.missingPenaltyValues.Add(pair.Value);
             }
+            foreach (var pair in _missingWeeks)
+            {
+                s.missingWeekServices.Add((int)pair.Key);
+                s.missingWeekValues.Add(pair.Value);
+            }
             return s;
         }
 
@@ -146,6 +161,10 @@ namespace InfraTown.Satisfaction
         {
             if (s == null) return;
             _missingFacilityPenalties.Clear();
+            _missingWeeks.Clear();
+            if (s.missingWeekServices != null && s.missingWeekValues != null)
+                for (int i = 0; i < s.missingWeekServices.Count && i < s.missingWeekValues.Count; i++)
+                    if (s.missingWeekValues[i] > 0) _missingWeeks[(ServiceType)s.missingWeekServices[i]] = s.missingWeekValues[i];
             for (int i = 0; i < s.missingPenaltyServices.Count && i < s.missingPenaltyValues.Count; i++)
             {
                 float value = Mathf.Clamp(s.missingPenaltyValues[i], 0f, maxMissingPenaltyPerFacility);

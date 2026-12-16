@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: T2_LivestockFarm
   m_EditorClassIdentifier: 
   buildingID: livestock_farm
-  buildingName: "\uCD95\uC0AC \xB7 \uB3C8\uC0AC"
+  buildingName: "\uCD95\uC0AC/\uB3C8\uC0AC"
   description: "\uC18C/\uB3FC\uC9C0 \uC0AC\uC721 (\uC545\uCDE8 \uAC10\uC810 \uBC1C\uC0DD)"
   requiredPopulation: 300
   unlockTier: 2

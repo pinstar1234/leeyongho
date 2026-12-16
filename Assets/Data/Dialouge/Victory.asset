@@ -26,27 +26,27 @@ MonoBehaviour:
     text: "\uC774\uC7A5\uB2D8\uAED8\uC11C \uD558\uACE0 \uC2F6\uC740 \uB9D0\uC500\uC774 \uC788\uB2E4\uACE0 \uD558\uC2ED\uB2C8\uB2E4"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uC11C\uC6B8 \uC591\uBC18, \uC7A0\uAE50 \uC598\uAE30 \uAD1C\uCC2E\uC740\uAC00"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uC11C\uC6B8 \uC591\uBC18 \uB355\uBD84\uC5D0 \uC694\uC998 \uC6B0\uB9AC \uB9C8\uC744\uC5D0 \uD65C\uAE30\uAC00 \uB3CC\uC544"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uB9C8\uC744\uC5D0 \uC80A\uC740\uC774\uB4E4\uB3C4 \uB9CE\uC774 \uB298\uC5C8\uACE0 \uC560\uAE30\uB4E4\uB3C4 \uB9CE\uC774 \uBCF4\uC774\uB354\uAD70"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uC694\uC998\uC740 \uC9D1\uC5D0 \uB3C4\uB451 \uB4E4 \uAC71\uC815\uB3C4 \uC5C6\uACE0 \uB2E4\uCCD0\uB3C4 \uC758\uC0AC\uC120\uC0DD\uB2D8\uC774 \uADFC\uCC98\uC5D0 \uACC4\uC2DC\uB2C8\uAE50 \uAC71\uC815\uC774 \uC5C6\uB124"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uC774\uAC8C \uB2E4 \uC11C\uC6B8 \uC591\uBC18 \uB355\uBD84\uC774\uB124"
     easyText: 
@@ -56,22 +56,22 @@ MonoBehaviour:
     text: "\uC544\uB2D9\uB2C8\uB2E4\n\uC800\uB3C4 \uB355\uBD84\uC5D0 \uB9CE\uC774 \uBC30\uC6E0\uC2B5\uB2C8\uB2E4"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uACB8\uC190 \uB5A8 \uAC83 \uC5C6\uB124"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uCC98\uC74C\uC5D4 \uC11C\uC6B8 \uC591\uBC18\uC774 \uC6B0\uB9AC \uB9C8\uC744\uC744 \uC790\uAE30 \uB9C8\uC74C\uB300\uB85C \uBC14\uAFB8\uB824\uB294 \uC904 \uC54C\uC558\uB294\uB370"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uC774\uB807\uAC8C \uB9C8\uC744\uC744 \uC88B\uAC8C \uB9CC\uB4E4\uC5B4 \uC904 \uC904\uC774\uC57C"
     easyText: 
   - speaker: "\uC774\uC7A5\uB2D8"
-    portrait: {fileID: 21300000, guid: b2de812db2e9d964eb548773d2eac49d, type: 3}
+    portrait: {fileID: 21300000, guid: 06ac40e5f618f8dd89a74907245090ad, type: 3}
     side: 2
     text: "\uC55E\uC73C\uB85C\uB3C4 \uC6B0\uB9AC \uB9C8\uC744\uC744 \uBD80\uD0C1\uD55C\uB2E4\uB124"
     easyText: 

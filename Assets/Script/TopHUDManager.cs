@@ -14,7 +14,7 @@ namespace InfraTown.UI
         [Header("자금 (Money) UI")]
         [SerializeField] private TextMeshProUGUI moneyText;
         [SerializeField] private RectTransform moneyContainer;
-        [SerializeField] private string moneyUnit = "원";
+        [SerializeField] private string moneyUnit = "만 원"; // 자금 단위는 만 원 (사용자 확인 2026-12-16)
 
         [Header("전력 (Power) UI")]
         [SerializeField] private TextMeshProUGUI powerText;
@@ -40,6 +40,11 @@ namespace InfraTown.UI
 
         private void Start()
         {
+            // 자체 QA 2026-12-16: 칸보다 긴 값(예: 5,000 만 원)이 넘치지 않게 글자 크기를 줄여 맞춤
+            InfraTown.Core.TextFit.ShrinkToFit(moneyText);
+            InfraTown.Core.TextFit.ShrinkToFit(powerText);
+            InfraTown.Core.TextFit.ShrinkToFit(gasText);
+            InfraTown.Core.TextFit.ShrinkToFit(populationText);
             if (overviewButton != null && overviewUI != null)
             {
                 overviewButton.onClick.AddListener(overviewUI.ShowOverview);
@@ -48,12 +53,21 @@ namespace InfraTown.UI
             RegisterEvents();
             RefreshInitialData();
 
+            TryBindGas();
+        }
+
+        // 자체 QA 2026-12-16: 2Park 1처럼 가스 매니저가 실행 중에 늦게 붙는 씬에서는 Start에 없어서 가스 칸이 씬 글자(0 / 0 KG) 그대로였음 → 생길 때까지 매 프레임 다시 찾음
+        private void Update()
+        {
+            if (_gas == null) TryBindGas();
+        }
+
+        private void TryBindGas()
+        {
+            if (_gas != null || gasText == null || GasManager.Instance == null) return;
             _gas = GasManager.Instance;
-            if (gasText != null && _gas != null)
-            {
-                _gas.OnGasDataChanged += HandleGasChanged;
-                HandleGasChanged(_gas.CurrentUsedGas, _gas.CurrentAvailableGas);
-            }
+            _gas.OnGasDataChanged += HandleGasChanged;
+            HandleGasChanged(_gas.CurrentUsedGas, _gas.CurrentAvailableGas);
         }
 
         private void OnDestroy()
@@ -186,7 +200,7 @@ namespace InfraTown.UI
 
         private void HandleGasChanged(int used, int available)
         {
-            gasText.text = $"{used:N0} / {available:N0} KG";
+            gasText.text = $"{used:N0} / {available:N0} kg";
             gasText.color = used > available ? shortagePowerColor : normalPowerColor;
         }
     }

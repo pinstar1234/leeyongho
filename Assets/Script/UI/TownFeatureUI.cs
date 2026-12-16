@@ -168,7 +168,7 @@ namespace InfraTown.UI
                     $"만족도 ‘좋음’ 주택 {goodRatio:P0} / 목표 {_outcome.RequiredGoodRatio:P0}\n" +
                     $"목표 비율 유지 {_outcome.GoodStreakWeeks} / {_outcome.RequiredGoodStreakWeeks}주\n" +
                     $"필수 시설  {facilities}{populationGoal}\n\n" +
-                    $"마을 만족도 ‘나쁨’ {_outcome.BadStreakWeeks} / {_outcome.DefeatBadStreakWeeks}주 연속";
+                    $"만족도 {_outcome.DefeatSatisfactionThreshold:F0}% 이하인 주 {_outcome.BadStreakWeeks} / {_outcome.DefeatBadStreakWeeks}주 (최근 {_outcome.DefeatWindowWeeks}주 중)"; // 자체 QA 2026-12-16: 패배 규칙이 '최근 24주 중 12주'로 바뀜 (예전 '12주 연속')
             }
             _goals.gameObject.SetActive(true);
             UIEventSystem.current?.SetSelectedGameObject(_goalBack.gameObject);

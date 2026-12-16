@@ -315,7 +315,7 @@ namespace InfraTown.UI
         {
             _isBuildMenuOpen = true; //[cite: 18]
             _buildMenuSequence?.Kill(); //[cite: 18]
-            _buildMenuSequence = DOTween.Sequence(); //[cite: 18]
+            _buildMenuSequence = DOTween.Sequence().SetUpdate(true); // 시간 정지 중에도 (자체 QA 2026-12-16)
 
             buildSubMenuPanel.SetActive(true); //[cite: 18]
 
@@ -351,7 +351,7 @@ namespace InfraTown.UI
             _isBuildMenuOpen = false; //[cite: 18]
 
             _buildMenuSequence?.Kill(); //[cite: 18]
-            _buildMenuSequence = DOTween.Sequence(); //[cite: 18]
+            _buildMenuSequence = DOTween.Sequence().SetUpdate(true); // 시간 정지 중에도 (자체 QA 2026-12-16)
 
             for (int i = 0; i < _subButtonRects.Count; i++) //[cite: 18]
             {
@@ -523,13 +523,13 @@ namespace InfraTown.UI
             if (infoPanelCanvasGroup != null) //[cite: 18]
             {
                 infoPanelCanvasGroup.alpha = 0f;
-                infoPanelCanvasGroup.DOFade(1f, 0.25f);
+                infoPanelCanvasGroup.DOFade(1f, 0.25f).SetUpdate(true);
             }
 
             if (infoPanel != null) //[cite: 18]
             {
                 infoPanel.transform.localScale = Vector3.one * 0.8f;
-                infoPanel.transform.DOScale(Vector3.one, 0.4f).SetEase(Ease.OutBack);
+                infoPanel.transform.DOScale(Vector3.one, 0.4f).SetEase(Ease.OutBack).SetUpdate(true); // 자체 QA 2026-12-16: 시간이 멈춘·느린 동안에도 다 열리게 (작업 창과 같음)
             }
         }
 
@@ -547,8 +547,8 @@ namespace InfraTown.UI
             {
                 float score = housing.CurrentSatisfaction;
                 var state = SatisfactionManager.Instance?.GetState(score);
-                string stateLabel = state == SatisfactionState.Good ? " · 좋음" :
-                    state == SatisfactionState.Bad ? " · 나쁨" : state.HasValue ? " · 보통" : "";
+                string stateLabel = state == SatisfactionState.Good ? " / 좋음" :
+                    state == SatisfactionState.Bad ? " / 나쁨" : state.HasValue ? " / 보통" : "";
                 text.AppendLine($"주민 만족도  {score:0.#}%{stateLabel}");
             }
 

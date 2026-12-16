@@ -81,7 +81,7 @@ namespace InfraTown.Testing
             // 씬 Start·첫 Update(오프닝 시작)가 끝나도록 몇 프레임 기다림
             for (int i = 0; i < 5; i++) yield return null;
 
-            // 해금 인구(2026-12-16: T2 150 / T3 400 / T4 1200)는 주택 30채(300명) 기준 시나리오에서 닿지 않으므로 예전 값(50/150/300)으로 메모리에서만 (빌드 플레이어라 에셋에 안 남음)
+            // 해금 인구(T2 300 / T3 700 / T4 1200)는 주택 30채(300명) 기준 시나리오에서 닿지 않으므로 예전 값(50/150/300)으로 메모리에서만 (빌드 플레이어라 에셋에 안 남음)
             if (BuildingManager.Instance != null)
                 foreach (var d in BuildingManager.Instance.AllBuildingData)
                     if (d != null && d.unlockTier >= 2) d.requiredPopulation = d.unlockTier == 2 ? 50 : d.unlockTier == 3 ? 150 : 300;
@@ -1447,7 +1447,7 @@ namespace InfraTown.Testing
             var outcome = GameOutcomeManager.Instance;
             if (!Expect(outcome != null && outcome != old && !outcome.IsGameOver, "새 엔딩 판정을 시작하지 못함")) yield break;
             // 승리 인구 기준(2026-12-16 밸런스 1,500명)은 주택 30채(300명) 시나리오에서 닿지 않으므로 이 판정만 0으로 (기준 자체는 단위 테스트 OutcomeBalanceTests)
-            typeof(GameOutcomeManager).GetField("requiredPopulation", AnyInstance).SetValue(outcome, 0);
+            typeof(GameOutcomeManager).GetField("requiredVictoryPopulation", AnyInstance).SetValue(outcome, 0);
 
             foreach (var b in GameLoopManager.Instance.PlacedBuildings.Where(b => b != null && b.Data.buildingID == "landfill").ToList()) Demolish(b);
             yield return Frames(1);
