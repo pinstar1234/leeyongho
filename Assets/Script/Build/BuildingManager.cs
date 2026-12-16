@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using InfraTown.Grid;
@@ -456,7 +456,7 @@ namespace InfraTown.Building
 
             Vector2Int size = _selectedBuildingData.GridSize;
 
-            Vector3 worldPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y);
+            Vector3 worldPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y, _selectedBuildingData);
             _previewInstance.transform.position = worldPos;
 
             bool canBuild = CanPlaceAt(_selectedBuildingData, gridPos, out _);
@@ -699,7 +699,7 @@ namespace InfraTown.Building
                 }
                 var preview = _dragPreviews[i];
                 preview.SetActive(true);
-                preview.transform.SetPositionAndRotation(GetBuildingWorldPosition(_dragCells[i].x, _dragCells[i].y, size.x, size.y), GetPlacementRotation(data));
+                preview.transform.SetPositionAndRotation(GetBuildingWorldPosition(_dragCells[i].x, _dragCells[i].y, size.x, size.y, data), GetPlacementRotation(data));
                 var mat = _dragValid[i] ? validPreviewMaterial : invalidPreviewMaterial;
                 if (mat != null) foreach (var rend in preview.GetComponentsInChildren<MeshRenderer>()) rend.material = mat;
             }
@@ -893,7 +893,7 @@ namespace InfraTown.Building
         private BuildingInstance SpawnBuilding(BuildingData data, Vector2Int gridPos, float rotationY)
         {
             Vector2Int size = data.GridSize;
-            Vector3 spawnPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y);
+            Vector3 spawnPos = GetBuildingWorldPosition(gridPos.x, gridPos.y, size.x, size.y, data);
             // 미리보기와 같은 회전으로 생성 (예전에는 Quaternion.identity라 프리팹 회전이 사라졌음)
             GameObject buildingObj = Instantiate(data.buildingPrefab, spawnPos, GetPlacementRotation(data, rotationY));
 
@@ -983,12 +983,14 @@ namespace InfraTown.Building
             return true;
         }
 
-        private Vector3 GetBuildingWorldPosition(int startX, int startZ, int sizeX, int sizeZ)
+        private static Vector3 GetBuildingWorldPosition(int startX, int startZ, int sizeX, int sizeZ, BuildingData data)
         {
             float tileSize = 2.0f;
             float posX = (startX * tileSize) + (sizeX * tileSize * 0.5f);
             float posZ = (startZ * tileSize) + (sizeZ * tileSize * 0.5f);
-            return new Vector3(posX, 0f, posZ);
+            // Keep the road surface above the placement highlight.
+            const float roadHeightOffset = 0.05f;
+            return new Vector3(posX, data.IsRoad ? roadHeightOffset : 0f, posZ);
         }
 
         private void SetPreviewMaterial(Material mat)

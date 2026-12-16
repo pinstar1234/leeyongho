@@ -10,6 +10,7 @@ namespace InfraTown.Grid
 
         private GameObject _highlightInstance;
         private Renderer _highlightRenderer;
+        private const float HighlightThickness = 0.01f;
         private const float TileSize = 2.0f; // 1타일 = 2m
 
         private void Awake()
@@ -65,7 +66,7 @@ namespace InfraTown.Grid
             _highlightInstance.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
 
             // 3. 건물의 타일 규격(2m, 4m, 6m)에 맞는 스케일 적용
-            _highlightInstance.transform.localScale = new Vector3(sizeX * TileSize, sizeZ * TileSize, 1f);
+            _highlightInstance.transform.localScale = new Vector3(sizeX * TileSize, sizeZ * TileSize, HighlightThickness);
 
             if (!_highlightInstance.activeSelf)
             {
