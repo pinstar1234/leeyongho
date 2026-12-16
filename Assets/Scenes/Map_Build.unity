@@ -3242,7 +3242,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bda219166441ecb4fad5409c34544d62, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  initialMoney: 10000
+  initialMoney: 5000
 --- !u!1 &507866967
 GameObject:
   m_ObjectHideFlags: 0
@@ -23990,7 +23990,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   pricePerGasUnit: 10
-  targetPurchasedGas: 100
+  targetPurchasedGas: 200
   maxPurchasableGas: 2000
   purchaseStep: 10
   purchaseOnStart: 1

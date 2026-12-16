@@ -77,10 +77,51 @@ namespace InfraTown.Building
         private void Update()
         {
             if (ModeButton == null && _manager != null) TryCreateModeButton(Time.unscaledTime >= _searchUntil);
+            if (Time.unscaledTime <= _overlapCheckUntil && Time.unscaledTime >= _nextOverlapCheck) { _nextOverlapCheck = Time.unscaledTime + 0.25f; AvoidOverlapNow(); }
             // 다른 이유로 모드가 꺼졌는데 확인 창이 남아 있으면 닫음
             if (IsConfirmOpen && (_manager == null || !_manager.IsActive)) CloseConfirm();
         }
 
+
+        // ───────────────────────── 다른 버튼과 겹침 피하기 (자체 QA 7회차) ─────────────────────────
+        // 2Park 1: 복제한 '철거' 버튼의 오른쪽이 팀원 UI의 도움말 [?] 버튼(시간 UI 쪽, 실행 중에 생김)에 가려졌음 →
+        // 만든 버튼이 다른 버튼과 겹치면 왼쪽 끝은 그대로 두고 겹치지 않을 만큼 너비를 줄인다 (원래 너비의 50% 아래로는 안 줄임).
+        // 다른 UI가 나중에 생길 수 있어 처음 몇 초 동안 0.25초마다 다시 확인한다.
+        private float _overlapCheckUntil = -1f, _nextOverlapCheck;
+        private const float OverlapGap = 6f;
+
+        /// <summary>테스트용: 지금 바로 겹침을 확인해 고침. 줄였으면 true</summary>
+        public bool AvoidOverlapNow()
+        {
+            if (!ModeButtonCreated || ModeButton == null || !ModeButton.gameObject.activeInHierarchy) return false;
+            Canvas.ForceUpdateCanvases();
+            var rt = (RectTransform)ModeButton.transform;
+            Rect mine = WorldRect(rt);
+            float bestRight = mine.xMax;
+            foreach (var other in FindObjectsOfType<Selectable>())
+            {
+                if (other == ModeButton || !other.isActiveAndEnabled || other.transform.IsChildOf(rt) || rt.IsChildOf(other.transform)) continue;
+                if (!(other.transform is RectTransform ort)) continue;
+                Rect r = WorldRect(ort);
+                if (r.width <= 0f || r.height <= 0f || !r.Overlaps(mine)) continue;
+                // 오른쪽에서 걸친 것만 (왼쪽 끝을 지키며 줄일 수 있는 경우)
+                if (r.xMin > mine.xMin) bestRight = Mathf.Min(bestRight, r.xMin - OverlapGap * Mathf.Abs(rt.lossyScale.x));
+            }
+            if (bestRight >= mine.xMax - 0.01f) return false;
+            float scale = Mathf.Abs(rt.lossyScale.x) < 1e-5f ? 1f : Mathf.Abs(rt.lossyScale.x);
+            float oldW = rt.rect.width, newW = (bestRight - mine.xMin) / scale;
+            if (newW < oldW * 0.5f) return false;
+            rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, newW);
+            rt.anchoredPosition -= new Vector2((oldW - newW) * rt.pivot.x, 0f); // 왼쪽 끝 유지
+            return true;
+        }
+
+        private static Rect WorldRect(RectTransform t)
+        {
+            var c = new Vector3[4];
+            t.GetWorldCorners(c);
+            return Rect.MinMaxRect(Mathf.Min(c[0].x, c[2].x), Mathf.Min(c[0].y, c[2].y), Mathf.Max(c[0].x, c[2].x), Mathf.Max(c[0].y, c[2].y));
+        }
         // ───────────────────────── 버튼 ─────────────────────────
 
         private void TryCreateModeButton(bool allowFallback)
@@ -109,6 +150,7 @@ namespace InfraTown.Building
             ModeButtonCreated = created;
             if (button == null) return;
             if (button.targetGraphic != null) _modeButtonColor = button.targetGraphic.color;
+            if (created) _overlapCheckUntil = Time.unscaledTime + 5f;
             button.onClick.AddListener(() => _manager?.Toggle());
             Refresh();
         }

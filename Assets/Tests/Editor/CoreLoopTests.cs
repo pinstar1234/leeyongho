@@ -259,7 +259,7 @@ namespace InfraTown.Tests
         }
 
         [Test]
-        public void 나쁨에서_벗어나면_연속_주수가_초기화된다()
+        public void 나쁨에서_벗어나면_더_쌓이지_않고_24주가_지나면_빠진다()
         {
             var nimby = MakeBadTown();
             Weeks(8);
@@ -268,7 +268,9 @@ namespace InfraTown.Tests
             Recalculate();
             Weeks(1);
 
-            Assert.AreEqual(0, _outcome.BadStreakWeeks);
+            Assert.AreEqual(8, _outcome.BadStreakWeeks, "최근 24주 기준 — 벗어나도 바로 0이 되지 않음 (2026-12-16)");
+            Weeks(24);
+            Assert.AreEqual(0, _outcome.BadStreakWeeks, "24주가 지나면 빠짐");
             Assert.IsFalse(_outcome.IsGameOver);
         }
 

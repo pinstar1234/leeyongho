@@ -16,7 +16,7 @@ MonoBehaviour:
   buildingName: "\uD559\uAD50"
   description: "\uAD50\uC721 \uC81C\uACF5, \uBC18\uACBD 15\uD0C0\uC77C \uB9CC\uC871\uB3C4
     \uC99D\uAC00"
-  requiredPopulation: 300
+  requiredPopulation: 1200
   unlockTier: 4
   easyDescription: "\uC544\uC774\uB4E4\uC774 \uACF5\uBD80\uD558\uB294 \uD559\uAD50"
   unlockMessage: "\uB9C8\uC744\uC5D0 \uC544\uC774\uB4E4 \uAD50\uC721 \uBB38\uC81C\uB85C

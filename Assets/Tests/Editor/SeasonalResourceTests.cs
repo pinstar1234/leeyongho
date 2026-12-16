@@ -182,11 +182,24 @@ namespace InfraTown.Tests
         public void 돈이_모자라면_가진_돈만큼만_가스를_산다()
         {
             var economy = _world.CreateManager<EconomyManager>();
-            economy.ApplySaveState(new EconomySaveState { money = 105 }); // 단가 10원 → 목표 100 중 10만, 5원 남음
-            var gas = _world.CreateManager<GasManager>(callStart: true);
+            var gas = _world.CreateManager<GasManager>(callStart: true); // 첫 달은 무료 (2026-12-16)
+            economy.ApplySaveState(new EconomySaveState { money = 105 }); // 단가 10원 → 목표 중 10만, 5원 남음
+            TestWorld.Invoke(gas, "ProcessMonthlyGasPurchase");
             Assert.AreEqual(10, gas.CurrentAvailableGas);
-            Assert.AreEqual(90, gas.LastPurchaseShortfall);
+            Assert.AreEqual(gas.TargetPurchasedGas - 10, gas.LastPurchaseShortfall);
             Assert.AreEqual(5, economy.CurrentMoney);
+        }
+
+        [Test]
+        public void 첫_달_가스는_무료로_받는다()
+        {
+            // 사용자 결정 2026-12-16: 시작 가스 200, 돈은 그대로
+            var economy = _world.CreateManager<EconomyManager>();
+            int money = economy.CurrentMoney;
+            var gas = _world.CreateManager<GasManager>(callStart: true);
+            Assert.AreEqual(200, gas.TargetPurchasedGas);
+            Assert.AreEqual(200, gas.CurrentAvailableGas);
+            Assert.AreEqual(money, economy.CurrentMoney);
         }
 
         [Test]
@@ -199,10 +212,10 @@ namespace InfraTown.Tests
 
             TestWorld.SetField(gas, "currentAvailableGas", 50);
             Assert.IsTrue(gas.IsGasShortage);
-            Assert.AreEqual(15f, gas.GetGasShortageSatisfactionPenalty(), 0.001f);
+            Assert.AreEqual(25f, gas.GetGasShortageSatisfactionPenalty(), 0.001f);
 
             TestWorld.SetField(gas, "currentAvailableGas", 0);
-            Assert.AreEqual(30f, gas.GetGasShortageSatisfactionPenalty(), 0.001f);
+            Assert.AreEqual(50f, gas.GetGasShortageSatisfactionPenalty(), 0.001f);
 
             // 만족도에 반영 (인구 초과 감점 등 다른 감점은 같으므로 차이만 비교)
             var satisfaction = _world.CreateManager<SatisfactionManager>();
@@ -214,7 +227,7 @@ namespace InfraTown.Tests
             float enough = satisfaction.CurrentAverageSatisfaction;
             TestWorld.SetField(gas, "currentAvailableGas", 0);
             satisfaction.RecalculateSatisfaction(buildings);
-            Assert.AreEqual(30f, enough - satisfaction.CurrentAverageSatisfaction, 0.001f);
+            Assert.AreEqual(50f, enough - satisfaction.CurrentAverageSatisfaction, 0.001f);
         }
 
         [Test]

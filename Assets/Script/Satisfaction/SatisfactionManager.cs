@@ -25,6 +25,9 @@ namespace InfraTown.Satisfaction
         public float BadThreshold => badThreshold;
 
         public float CurrentAverageSatisfaction { get; private set; } = DefaultSatisfaction;
+
+        /// <summary>지난 계산에서 원인별로 주택 평균 몇 점이 깎였는지 (배드엔딩 팁용, 2026-12-16)</summary>
+        public PenaltyBreakdown LastPenaltyBreakdown { get; private set; }
         public SatisfactionTier CurrentTier { get; private set; } = SatisfactionTier.Stable;
 
         /// <summary>마을 평균 만족도 기준 상태 (패배 판정에 사용)</summary>
@@ -52,10 +55,10 @@ namespace InfraTown.Satisfaction
         };
 
         [Tooltip("없는 시설 1종당 1주일마다 쌓이는 감점 (%)")]
-        [SerializeField] private float missingFacilityPenaltyPerWeek = 2f;
+        [SerializeField] private float missingPenaltyPerWeek = 3f; // 2026-12-16 2차 밸런스 2 → 3 (필드 이름을 바꿔 씬에 저장된 예전 2는 안 씀)
 
         [Tooltip("시설 1종당 감점 최대치 (%)")]
-        [SerializeField] private float maxMissingFacilityPenalty = 10f;
+        [SerializeField] private float maxMissingPenaltyPerFacility = 16f; // 2026-12-16 2차 밸런스 10 → 16 (공사 중엔 멈추므로 미룬 만큼만 커짐, 필드 이름 변경으로 씬 값 무시)
 
         [Tooltip("시설을 지은 뒤(또는 다시 잠기면) 1주일마다 회복되는 양 (%)")]
         [SerializeField] private float missingFacilityRecoveryPerWeek = 2f;
@@ -95,8 +98,11 @@ namespace InfraTown.Satisfaction
                 float current = GetMissingFacilityPenalty(type);
                 bool missing = service != null && service.IsServiceMissing(type);
 
+                // 공사 중이면 더 쌓이지도 회복되지도 않음 — 기획서 '개선 기대감' (2026-12-16 2차 밸런스: 바로 지으면 감점이 작고, 미룰수록 커짐)
+                if (missing && IsServiceUnderConstruction(type)) { if (current > 0f) _missingFacilityPenalties[type] = current; continue; }
+
                 current = missing
-                    ? Mathf.Min(current + missingFacilityPenaltyPerWeek, maxMissingFacilityPenalty)
+                    ? Mathf.Min(current + missingPenaltyPerWeek, maxMissingPenaltyPerFacility)
                     : Mathf.Max(current - missingFacilityRecoveryPerWeek, 0f);
 
                 if (current > 0f) _missingFacilityPenalties[type] = current;
@@ -107,6 +113,19 @@ namespace InfraTown.Satisfaction
             {
                 OnMissingFacilityPenaltyChanged?.Invoke(TotalMissingFacilityPenalty);
             }
+        }
+
+        /// <summary>이 종류의 필수 시설을 공사 중인지 (아직 운영 전)</summary>
+        public static bool IsServiceUnderConstruction(ServiceType type)
+        {
+            var loop = InfraTown.Core.GameLoopManager.Instance;
+            if (loop == null) return false;
+            foreach (var b in loop.PlacedBuildings)
+            {
+                if (b == null || b.Data == null || b.Phase != InfraTown.Building.BuildingPhase.UnderConstruction) continue;
+                if (ServiceAccessibilityManager.GetServiceType(b.Data) == type) return true;
+            }
+            return false;
         }
 
         // ─── 세이브 ───
@@ -129,7 +148,7 @@ namespace InfraTown.Satisfaction
             _missingFacilityPenalties.Clear();
             for (int i = 0; i < s.missingPenaltyServices.Count && i < s.missingPenaltyValues.Count; i++)
             {
-                float value = Mathf.Clamp(s.missingPenaltyValues[i], 0f, maxMissingFacilityPenalty);
+                float value = Mathf.Clamp(s.missingPenaltyValues[i], 0f, maxMissingPenaltyPerFacility);
                 if (value > 0f) _missingFacilityPenalties[(ServiceType)s.missingPenaltyServices[i]] = value;
             }
             OnMissingFacilityPenaltyChanged?.Invoke(TotalMissingFacilityPenalty);
@@ -181,12 +200,16 @@ namespace InfraTown.Satisfaction
 
             // 3. 필수 시설 미설치 누적 감점 (주간 틱에서 쌓이고 풀림)
             float missingFacilityPenalty = TotalMissingFacilityPenalty;
+            float gasOnlyPenalty = InfraTown.Gas.GasManager.Instance != null ? InfraTown.Gas.GasManager.Instance.GetGasShortageSatisfactionPenalty() : 0f;
+            float townPowerPenalty = PowerManager.Instance != null ? PowerManager.Instance.GetPowerBlackoutSatisfactionPenalty() : 0f;
+            float nimbySum = 0f, housePowerSum = 0f;
 
             if (housingBuildings.Count == 0)
             {
                 HousingCount = 0;
                 GoodHousingRatio = 0f;
                 BadHousingRatio = 0f;
+                LastPenaltyBreakdown = new PenaltyBreakdown { missingFacilities = missingFacilityPenalty, gas = gasOnlyPenalty, overCapacity = overCapacityPenalty, power = townPowerPenalty };
                 ApplyAverage(DefaultSatisfaction - overCapacityPenalty - blackoutPenalty - missingFacilityPenalty);
                 return;
             }
@@ -212,13 +235,16 @@ namespace InfraTown.Satisfaction
                     if (IsWithinImpactRadius(housing.OriginGridPos, affector.OriginGridPos, affector.Data.satisfactionRadius))
                     {
                         satisfactionOffset += affector.Data.satisfactionImpact;
+                        if (affector.Data.satisfactionImpact < 0f) nimbySum -= affector.Data.satisfactionImpact;
                     }
                 }
 
                 // 전봇대 망에서 전기가 닿지 않는 주택 개별 감점
                 if (PowerManager.Instance != null)
                 {
-                    satisfactionOffset -= PowerManager.Instance.GetHousingPowerPenalty(housing);
+                    float housePower = PowerManager.Instance.GetHousingPowerPenalty(housing);
+                    housePowerSum += housePower;
+                    satisfactionOffset -= housePower;
                 }
 
                 // 접근 시간 단축 보너스 (기획서 6장: 읍내 기준 시간 대비 단축 비율)
@@ -242,6 +268,11 @@ namespace InfraTown.Satisfaction
             HousingCount = housingBuildings.Count;
             GoodHousingRatio = (float)goodCount / HousingCount;
             BadHousingRatio = (float)badCount / HousingCount;
+            LastPenaltyBreakdown = new PenaltyBreakdown
+            {
+                missingFacilities = missingFacilityPenalty, gas = gasOnlyPenalty, overCapacity = overCapacityPenalty,
+                power = townPowerPenalty + housePowerSum / HousingCount, nimby = nimbySum / HousingCount,
+            };
 
             // 최종 만족도 = 주택별 최종 만족도의 평균
             ApplyAverage(totalHousingSatisfactionSum / housingBuildings.Count);

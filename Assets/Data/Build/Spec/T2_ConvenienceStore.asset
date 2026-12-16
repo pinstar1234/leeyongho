@@ -15,7 +15,7 @@ MonoBehaviour:
   buildingID: convenience_store
   buildingName: "\uD3B8\uC758\uC810"
   description: "\uC0DD\uD544\uD488 \uACF5\uAE09, \uB9CC\uC871\uB3C4 \uC99D\uAC00"
-  requiredPopulation: 50
+  requiredPopulation: 300
   unlockTier: 2
   easyDescription: "\uB9DB\uC788\uB294 \uACFC\uC790\uC640 \uBB3C\uAC74\uC744 \uC0AC\uB294
     \uACF3"

@@ -25,6 +25,16 @@ namespace InfraTown.Core
         {
             if (Instance != null && Instance != this) { InfraTown.Core.SingletonGuard.RemoveDuplicate(this, Instance); return; }
             Instance = this;
+
+            // 엔딩 판정 매니저는 Awake에서 미리 추가 (2026-12-16 버그): 엔딩 화면 UI(팀원 1 TownFeatureUI)가 Start에서
+            // GameOutcomeManager.Instance를 한 번만 붙잡는데, 아래 Start에서 추가하면 UI가 먼저 null을 잡아 2Park 1에서
+            // 배드엔딩 창이 안 뜬 채 시간만 멈추고, 해피엔딩은 고를 창 없이 자동 '계속하기'가 됐음.
+            // 씬에 놓인 판정 매니저는 아직 Awake 전일 수 있어 Instance 대신 씬에서 찾는다(켜진 것만 — 2Park 1은 꺼진 'Manager' 아래에
+            // 판정 매니저가 있어 동작하지 않음). 에디터 단위 테스트(TestWorld)는 그대로.
+            if (Application.isPlaying && FindObjectOfType<GameOutcomeManager>() == null)
+            {
+                gameObject.AddComponent<GameOutcomeManager>();
+            }
         }
 
         private void Start()

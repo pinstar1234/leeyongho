@@ -101,7 +101,9 @@ namespace InfraTown.Tests
             Days(1);
             Assert.IsTrue(_complaints.Contains(ServiceType.Hospital));
             Assert.IsTrue(_started.Any(id => id.StartsWith("missing_Hospital")));
-            Assert.AreEqual("주민", _dialogue.CurrentLine.speaker);
+            Assert.AreEqual("비서", _dialogue.CurrentLine.speaker, "비서가 찾아온 사람을 알림");
+            var lines = _dialogue.CurrentDialogue.lines;
+            Assert.IsTrue(lines.Any(l => l.speaker == DialogueTriggers.CoupleSpeaker), "병원 불만은 젊은 부부");
         }
 
         [Test]
@@ -199,7 +201,10 @@ namespace InfraTown.Tests
 
             CollectionAssert.AreEqual(new[] { ServiceType.Hospital }, _installed);
             Assert.Contains("installed_Hospital", _started);
-            StringAssert.Contains("병원이 생겼어요", _dialogue.GetCurrentText());
+            StringAssert.Contains("병원이 문을 열었습니다", _dialogue.GetCurrentText());
+            var lines = _dialogue.CurrentDialogue.lines;
+            Assert.AreEqual("비서", lines[0].speaker);
+            StringAssert.Contains("서울 양반", lines.First(l => l.speaker == "이장님").text, "첫 완공 때 이장님은 아직 퉁명");
         }
 
         [Test]
@@ -211,6 +216,40 @@ namespace InfraTown.Tests
 
             Assert.AreEqual(1, _installed.Count(t => t == ServiceType.Hospital));
             Assert.IsFalse(_dialogue.IsPlaying);
+        }
+
+        [Test]
+        public void 씬이_닫히며_매니저가_먼저_사라져도_사라진_트리거는_완공_대사를_띄우지_않는다()
+        {
+            // 자체 QA 2026-12-16 (성향 10): 씬을 닫을 때 BuildingManager가 먼저 사라지면(_buildings가 Unity null) 정적 완공 이벤트를
+            // 해제하지 않아, 불러온 뒤 새 씬에서 공사가 끝날 때 사라진 트리거가 예전 상태로 첫 완공 대사를 또 띄웠음
+            TestWorld.SetField(_triggers, "_buildings", null);
+            TestWorld.Invoke(_triggers, "OnDestroy");
+
+            Place(_hospital, 0, 0);
+
+            Assert.AreEqual(0, _installed.Count, "사라진 트리거가 완공 이벤트를 받음");
+            Assert.IsFalse(_started.Any(id => id.StartsWith("installed_")), "사라진 트리거가 완공 대사를 재생함");
+        }
+
+        [Test]
+        public void 필수시설을_공사하는_동안에는_불만_주수를_세지_않는다()
+        {
+            // 자체 QA 2026-12-16 (6회차, 2Park 1): 소방서를 짓는 중(완공 1주 전)에 '소방서가 없다'는 불만이 나왔음
+            bool skip = BuildingManager.SkipDurationsForAutomatedTests;
+            BuildingManager.SkipDurationsForAutomatedTests = false;
+            try
+            {
+                _buildings.UseBuildDurations = true;
+                _hospital.constructionWeeks = 40;
+                SetRange(3, 3);
+                var b = Place(_hospital, 0, 0);
+                Assert.AreEqual(BuildingPhase.UnderConstruction, b.Phase, "준비: 공사 중");
+                Days(10);
+                Assert.IsFalse(_complaints.Contains(ServiceType.Hospital), "공사 중인 병원에 불만이 나옴");
+                Assert.AreEqual(0, _triggers.GetMissingWeeks(ServiceType.Hospital), "공사 중에는 주 수가 늘지 않음");
+            }
+            finally { BuildingManager.SkipDurationsForAutomatedTests = skip; }
         }
 
         [Test]

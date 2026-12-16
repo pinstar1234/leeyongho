@@ -17,15 +17,21 @@ namespace InfraTown.Tests
         {
             _world = new TestWorld();
             _economy = _world.CreateManager<EconomyManager>();
+            _startMoney = _economy.CurrentMoney;
+            TestWorld.Invoke(_economy, "set_CurrentMoney", 10000); // 계산 기준 잔액
         }
+
+        private int _startMoney;
 
         [TearDown]
         public void TearDown() => _world.Dispose();
 
         [Test]
-        public void 초기자금은_10000원()
+        public void 초기자금은_5000원()
         {
-            Assert.AreEqual(10000, _economy.CurrentMoney);
+            // 사용자 결정 2026-12-16 (기본 맵 Map_Build 기준)
+            Assert.AreEqual(5000, _startMoney);
+            Assert.AreEqual(5000, _economy.InitialMoney);
         }
 
         [Test]
@@ -167,6 +173,28 @@ namespace InfraTown.Tests
                 list.Add(_world.CreateBuilding(_world.CreateData(BuildingType.Housing, capacity: capacities[i]), i * 2, 0));
             }
             return list;
+        }
+
+        [Test]
+        public void 시작_인구는_50명이고_시작_마을_수용_인구를_넘지_않는다()
+        {
+            // 사용자 결정 2026-12-16: 기본 맵 시작 인구 50명
+            Assert.AreEqual(50, _population.StartingPopulation);
+            _population.RecalculateCapacity(Houses(10, 20)); // 수용 30
+            _population.ApplyStartingPopulation();
+            Assert.AreEqual(30, _population.CurrentPopulation);
+
+            _population.RecalculateCapacity(Houses(10, 20, 30, 40)); // 수용 100
+            _population.ApplyStartingPopulation();
+            Assert.AreEqual(50, _population.CurrentPopulation);
+        }
+
+        [Test]
+        public void 시작_마을이_없으면_시작_인구는_0명()
+        {
+            _population.ApplyStartingPopulation();
+            Assert.AreEqual(0, _population.CurrentPopulation);
+            Assert.IsFalse(_population.IsOverCapacity);
         }
 
         [Test]

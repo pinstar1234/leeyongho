@@ -24,7 +24,7 @@ MonoBehaviour:
   sizeType: 0
   category: 3
   requiredPower: 5
-  maintenanceCost: 0
+  maintenanceCost: 10
   constructionCost: 500
   housingCapacity: 10
   satisfactionImpact: 0

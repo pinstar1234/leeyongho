@@ -43,6 +43,8 @@ namespace InfraTown.Tests.Playtest
         private const float MiddleTolerance = 1.5f;
         private const string SpecFolder = "Assets/Data/Build/Spec";
         private const float TimeoutSeconds = 900f;
+        private const float PersonaTimeoutSeconds = 3600f; // 성향 측정(seed 10개 × 다회차)은 동시 실행 때 900초를 넘을 수 있음 (자체 QA 2026-12-16)
+        private static float CurrentTimeout => SessionState.GetString(ModeKey, "full").StartsWith("balance") ? PersonaTimeoutSeconds : TimeoutSeconds;
 
         private static readonly Stack<IEnumerator> Steps = new Stack<IEnumerator>();
         private static readonly List<string> Report = new List<string>();
@@ -160,9 +162,9 @@ namespace InfraTown.Tests.Playtest
                 if (cut != null && cut.IsPlaying) cut.Skip();
             }
 
-            if (EditorApplication.timeSinceStartup - _startTime > TimeoutSeconds)
+            if (EditorApplication.timeSinceStartup - _startTime > CurrentTimeout)
             {
-                Fail("전체 시간 초과", $"{TimeoutSeconds}초 안에 끝나지 않음");
+                Fail("전체 시간 초과", $"{CurrentTimeout}초 안에 끝나지 않음");
                 Finish(1);
                 return;
             }
@@ -204,6 +206,34 @@ namespace InfraTown.Tests.Playtest
             else foreach (var line in injected.Split('\n')) Note("⚠ " + line);
             yield return Frames(3);
             yield return BootChecks();
+            string mode = SessionState.GetString(ModeKey, "full");
+            if (mode == "balance" || mode == "balance_idle")
+            {
+                yield return BalanceScenario(mode == "balance_idle"); // PlaytestBalance.cs — 시작 마을 그대로
+                yield break;
+            }
+            if (mode.StartsWith("balance_p"))
+            {
+                // balance_pN = 성향 N의 seed N001~N010, balance_pNsK = seed를 K만큼 밀어 N(K+1)~N(K+10) (다른 seed로 다시 측정)
+                string rest = mode.Substring("balance_p".Length);
+                int gIdx = rest.IndexOf('g'); // balance_pNsKgG = 성향 세대 G (10회차마다 새로 생성, 자체 QA 2026-12-16)
+                PersonaGeneration = 0;
+                if (gIdx > 0) { int.TryParse(rest.Substring(gIdx + 1), out int gen); PersonaGeneration = Mathf.Max(0, gen); rest = rest.Substring(0, gIdx); }
+                int sIdx = rest.IndexOf('s');
+                int offset = 0;
+                if (sIdx > 0) int.TryParse(rest.Substring(sIdx + 1), out offset);
+                int.TryParse(sIdx > 0 ? rest.Substring(0, sIdx) : rest, out int persona);
+                yield return PersonaBatch(Mathf.Clamp(persona, 1, RandomPersonaLastId), Mathf.Max(0, offset)); // PlaytestPersonas.cs — 성향별 seed 10개 (6~10은 자체 QA 2026-12-16 추가, 11~20은 무작위 성향)
+                yield break;
+            }
+            if (mode == "assets")
+            {
+                yield return AssetScenario(); // PlaytestAssets.cs — 에셋·UI 오류 검사 (씬 그대로, 자체 QA 7회차)
+                yield break;
+            }
+            // 튜토리얼·대화 모드는 씬 그대로 (시작 마을도 실제 흐름의 일부), 나머지는 빈 맵에서
+            if (!tutorialMode && mode != "dialogue") yield return ClearPreplacedBuildings();
+            UseScenarioUnlocks();
 
             if (SessionState.GetString(ModeKey, "full") == "save")
             {
@@ -268,6 +298,9 @@ namespace InfraTown.Tests.Playtest
             yield return OverviewChecks();
             yield return BuildingInfoUiCheck();
 
+            Section("2-1. 도움말 창 — [?] → 분류·항목 전부 → 닫기");
+            yield return HelpWindowCheck(); // PlaytestScreens.cs
+
             Section("3. 월간 정산");
             yield return MonthlySettlementCheck();
 
@@ -315,8 +348,9 @@ namespace InfraTown.Tests.Playtest
             var power = PowerManager.Instance;
             var gas = InfraTown.Gas.GasManager.Instance;
             yield return Frames(1); // 자동 추가된 가스 매니저의 Start (첫 달 구매)
-            Check("시작 시 첫 달 전력·가스 구매 (전력 200kW + 가스 100, 10,000 → 7,000원)",
-                power.CurrentAvailablePower == 200 && gas != null && gas.CurrentAvailableGas == 100 && eco.CurrentMoney == 7000,
+            // 사용자 결정 2026-12-16: 시작 자금(씬 값)은 그대로, 첫 달 전력·가스 = 구매량을 무료로
+            Check($"시작 시 첫 달 전력·가스 무료 (전력 {power.TargetPurchasedPower}kW + 가스 {gas?.TargetPurchasedGas}, 자금 {eco.InitialMoney:N0}원 그대로)",
+                power.CurrentAvailablePower == power.TargetPurchasedPower && gas != null && gas.CurrentAvailableGas == gas.TargetPurchasedGas && eco.CurrentMoney == eco.InitialMoney,
                 $"전력 {power.CurrentAvailablePower}kW, 가스 {gas?.CurrentAvailableGas}, 잔액 {eco.CurrentMoney:N0}원");
             Check("1년 1월 1주차, 겨울에 시작", TimeManager.Instance.CurrentMonth == 1 && TimeManager.Instance.CurrentWeek == 1 && TimeManager.Instance.CurrentSeason == Season.Winter,
                 $"{TimeManager.Instance.CurrentMonth}월 {TimeManager.Instance.CurrentWeek}주차 {TimeManager.Instance.CurrentSeason}");
@@ -349,7 +383,10 @@ namespace InfraTown.Tests.Playtest
             int before = pop.CurrentPopulation;
             yield return WaitWeeks(1);
             Note($"주간 유입: {before}명 → {pop.CurrentPopulation}명 (만족도 {SatisfactionManager.Instance.CurrentAverageSatisfaction:F1})");
-            Check("만족도 50 이상이면 주간 인구 유입", pop.CurrentPopulation > before);
+            // 전봇대가 아직 없어 전기 꺼진 주택은 −25(2026-12-16 밸런스) → 만족도가 50 미만이면 유입이 없어야 함
+            float satNow = SatisfactionManager.Instance.CurrentAverageSatisfaction;
+            bool grew = pop.CurrentPopulation > before;
+            Check(satNow >= 50f ? "만족도 50 이상이면 주간 인구 유입" : "만족도 50 미만(전봇대 전이라 전기 꺼진 주택 −25)이면 유입 없음", satNow >= 50f ? grew : !grew);
 
             pop.AddPopulation(300);
             Check("인구 300명 → Tier 4까지 해금", BuildingManager.Instance.IsBuildingUnlocked(Data("hospital")));
@@ -516,18 +553,18 @@ namespace InfraTown.Tests.Playtest
                 Check("전력 슬라이더 = 현재 다음 달 구매량", Mathf.RoundToInt(powerSlider.value) == power.TargetPurchasedPower,
                     $"{powerSlider.value} / {power.TargetPurchasedPower}");
 
-                powerSlider.value = 803; // 10kW 단위로 맞춰짐
+                powerSlider.value = 603; // 10kW 단위로 맞춰짐 (인구 300명 최대치 650kW 안, 2026-12-16 인구 비례)
                 yield return Frames(1);
-                Check("슬라이더 → 다음 달 구매량 800kW (10kW 단위)", power.TargetPurchasedPower == 800, $"{power.TargetPurchasedPower} kW");
+                Check("슬라이더 → 다음 달 구매량 600kW (10kW 단위)", power.TargetPurchasedPower == 600, $"{power.TargetPurchasedPower} kW");
                 Check("이번 달 보유 전력·잔액은 그대로 (다음 달부터 적용)",
                     power.CurrentAvailablePower == availableBefore && eco.CurrentMoney == moneyBefore,
                     $"보유 {power.CurrentAvailablePower} kW, 잔액 {eco.CurrentMoney:N0}");
-                UiText(overview, "powerPurchaseText", "800 kW (월 8,000 원)");
+                UiText(overview, "powerPurchaseText", "600 kW (월 6,000 원)");
 
                 powerSlider.value = 300; // 사용량(505kW)보다 적게 → 부족 경고
                 yield return Frames(1);
                 UiText(overview, "powerPurchaseText", $"{power.NextMonthShortage} kW 부족");
-                powerSlider.value = 800;
+                powerSlider.value = 600;
                 yield return Frames(1);
             }
             else Note("powerSlider 미연결 — 이 씬의 종합 현황에는 전력 구매 슬라이더가 없음");
@@ -547,12 +584,91 @@ namespace InfraTown.Tests.Playtest
             }
         }
 
+        /// <summary>
+        /// 건물 클릭 정보창 열기. 팀원 UI에서 예외가 나면(예: Map_Build에서 BuildingUIManager가 카메라를 못 찾음, 2026-12-15)
+        /// 그 검사만 실패로 남기고 시나리오는 이어서 진행한다 (예전에는 예외로 남은 단계 전부가 멈췄음)
+        /// </summary>
+        private static bool TryOpenBuildingInfo(BuildingUIManager ui, BuildingInstance building, string where)
+        {
+            try
+            {
+                ui.OnBuildingClicked(building);
+                return true;
+            }
+            catch (Exception e)
+            {
+                var frame = e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("BuildingUIManager"))?.Trim();
+                Check($"[UI] {where}: 건물 클릭 → 정보창 열기", false, $"{e.GetType().Name} {frame} (팀원 1 UI — 이 확인만 건너뛰고 계속)");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 씬에 처음부터 놓인 건물(예: Map_Build의 시작 마을, PR #29)은 시나리오의 고정 배치와 겹치므로
+        /// 시작할 때 메모리에서만 치운다 (씬 파일은 저장하지 않음, 2026-12-15)
+        /// </summary>
+        private static IEnumerator ClearPreplacedBuildings()
+        {
+            var loop = GameLoopManager.Instance;
+            if (loop == null) yield break;
+            var existing = loop.PlacedBuildings.Where(b => b != null).ToList();
+            if (existing.Count == 0) yield break;
+            string kinds = string.Join(", ", existing.GroupBy(b => b.Data != null ? b.Data.buildingName : "?").Select(g => $"{g.Key} {g.Count()}"));
+            // 시작 상태 (사용자 결정 2026-12-16: 기본 맵 시작 인구 50·자금 5,000·전력·가스 200, 첫 달 전력·가스 무료)
+            var pop = PopulationManager.Instance;
+            var eco = EconomyManager.Instance;
+            var power = PowerManager.Instance;
+            var gas = InfraTown.Gas.GasManager.Instance;
+            Note($"시작 상태: 인구 {pop.CurrentPopulation}/{pop.MaxPopulationCapacity}명, 자금 {eco.CurrentMoney:N0}원, 전력 {power.CurrentUsedPower}/{power.CurrentAvailablePower}kW, " +
+                 $"가스 {gas?.CurrentUsedGas}/{gas?.CurrentAvailableGas}, 만족도 {SatisfactionManager.Instance.CurrentAverageSatisfaction:F1}");
+            Check("시작 인구 = 시작 인구 설정과 시작 마을 수용 인구 중 작은 값", pop.CurrentPopulation == Mathf.Min(pop.StartingPopulation, pop.MaxPopulationCapacity),
+                $"{pop.CurrentPopulation}명 (설정 {pop.StartingPopulation}, 수용 {pop.MaxPopulationCapacity})");
+            Check("시작 자금 그대로 (첫 달 전력·가스 무료)", eco.CurrentMoney == eco.InitialMoney, $"{eco.CurrentMoney:N0} / 시작 {eco.InitialMoney:N0}");
+            Check("첫 달 전력·가스 = 구매량", power.CurrentAvailablePower == power.TargetPurchasedPower && (gas == null || gas.CurrentAvailableGas == gas.TargetPurchasedGas));
+
+            Note($"⚠ 씬에 미리 놓인 건물 {existing.Count}개({kinds}) → 시나리오 배치와 겹치지 않게 메모리에서만 치움 (씬 저장 안 함)");
+            foreach (var b in existing) b.DestroyBuilding();
+            yield return Frames(2);
+            if (pop.CurrentPopulation > 0) { Note($"시작 마을과 함께 시작 인구 {pop.CurrentPopulation}명도 치움 (빈 맵 시나리오)"); pop.AddPopulation(-pop.CurrentPopulation); }
+            var grid = GetGrid();
+            int occupied = 0;
+            for (int x = 0; x < grid.GetLength(0); x++) for (int y = 0; y < grid.GetLength(1); y++) if (grid[x, y] != null) occupied++;
+            Check("미리 놓인 건물을 치운 뒤 빈 맵 (건물 목록·점유 칸)", loop.PlacedBuildings.Count(b => b != null) == 0 && occupied == 0,
+                $"남은 건물 {loop.PlacedBuildings.Count(b => b != null)}개, 점유 칸 {occupied}개");
+        }
+
+        /// <summary>
+        /// 해금 인구(사용자 결정 2026-12-16: T2 150 / T3 400 / T4 1200)는 주택 30채(300명) 기준 마을로 만든 시나리오에서 닿지 않으므로,
+        /// 기능 확인 시나리오는 예전 기준(50/150/300)으로 메모리에서만 바꿔 진행하고 끝날 때 되돌린다 (실제 값은 BuildingSpecTests·balance 모드가 확인).
+        /// </summary>
+        private static readonly Dictionary<BuildingData, int> _originalUnlocks = new Dictionary<BuildingData, int>();
+
+        private static void UseScenarioUnlocks()
+        {
+            if (BuildingManager.Instance == null) return;
+            var scenario = new Dictionary<int, int> { { 2, 50 }, { 3, 150 }, { 4, 300 } };
+            foreach (var d in BuildingManager.Instance.AllBuildingData)
+            {
+                if (d == null || !scenario.TryGetValue(d.unlockTier, out int value) || d.requiredPopulation == value) continue;
+                if (!_originalUnlocks.ContainsKey(d)) _originalUnlocks[d] = d.requiredPopulation;
+                d.requiredPopulation = value;
+            }
+            if (_originalUnlocks.Count > 0)
+                Note($"⚠ 시나리오는 주택 30채(300명) 마을 기준이라 해금 인구를 예전 값(T2 50 / T3 150 / T4 300)으로 메모리에서만 바꿔 진행 (실제 데이터 T2 150 / T3 400 / T4 1200, 끝나면 되돌림)");
+        }
+
+        private static void RestoreUnlocks()
+        {
+            foreach (var kv in _originalUnlocks) if (kv.Key != null) kv.Key.requiredPopulation = kv.Value;
+            _originalUnlocks.Clear();
+        }
+
         private static IEnumerator BuildingInfoUiCheck()
         {
             var ui = BuildingUIManager.Instance;
             if (ui == null) { Note("BuildingUIManager 없음 — 건물 정보 UI 확인 생략"); yield break; }
 
-            ui.OnBuildingClicked(Placed["hospital"]);
+            if (!TryOpenBuildingInfo(ui, Placed["hospital"], "건물 정보 UI")) { yield return InfrastructureButtonCheck(ui); yield break; }
             yield return Frames(2);
             Check("건물 클릭 → 행동 패널(정보/철거) 표시", ui.actionPanel == null || ui.actionPanel.activeSelf);
             if (ui.btnInfo != null) ui.btnInfo.onClick.Invoke();
@@ -682,16 +798,18 @@ namespace InfraTown.Tests.Playtest
             time.OnSeasonChanged -= onSeason;
 
             foreach (var pair in seen) Note($"{SeasonUtil.ToKorean(pair.Key)}: 전력(인구·계절) {pair.Value.power}kW, 가스 {pair.Value.gas}");
-            int min = SeasonUtil.GetSeasonalDemand(pop, 10f, Season.Winter, Season.Summer, 2.5f);
-            int max = SeasonUtil.GetSeasonalDemand(pop, 10f, Season.Summer, Season.Summer, 2.5f);
-            int mid = SeasonUtil.GetSeasonalDemand(pop, 10f, Season.Spring, Season.Summer, 2.5f);
+            float per100 = power.DemandPer100Population; // 2026-12-16 밸런스 10 → 15, 실제 설정값으로 계산
+            int min = SeasonUtil.GetSeasonalDemand(pop, per100, Season.Winter, Season.Summer, 2.5f);
+            int max = SeasonUtil.GetSeasonalDemand(pop, per100, Season.Summer, Season.Summer, 2.5f);
+            int mid = SeasonUtil.GetSeasonalDemand(pop, per100, Season.Spring, Season.Summer, 2.5f);
+            int gMin = gas != null ? gas.GetDemand(Season.Summer) : 0, gMax = gas != null ? gas.GetDemand(Season.Winter) : 0, gMid = gas != null ? gas.GetDemand(Season.Spring) : 0;
             Check("1년 동안 계절이 4번 바뀜", seasonEvents == 4, $"{seasonEvents}번");
             Check("전력: 여름 최고, 겨울 최저, 봄·가을 중간",
                 seen.Count == 4 && seen[Season.Summer].power == max && seen[Season.Winter].power == min && seen[Season.Spring].power == mid && seen[Season.Autumn].power == mid,
                 $"최저 {min} / 중간 {mid} / 최고 {max}");
             Check("가스: 겨울 최고, 여름 최저, 봄·가을 중간",
-                seen.Count == 4 && seen[Season.Winter].gas == max && seen[Season.Summer].gas == min && seen[Season.Spring].gas == mid && seen[Season.Autumn].gas == mid,
-                $"최저 {min} / 중간 {mid} / 최고 {max}");
+                seen.Count == 4 && seen[Season.Winter].gas == gMax && seen[Season.Summer].gas == gMin && seen[Season.Spring].gas == gMid && seen[Season.Autumn].gas == gMid,
+                $"최저 {gMin} / 중간 {gMid} / 최고 {gMax}");
             Check("최고 소비량 = 최저의 2.5배", Mathf.Abs(max - min * 2.5f) <= 1f, $"{min} × 2.5 ≈ {max}");
         }
 
@@ -792,7 +910,7 @@ namespace InfraTown.Tests.Playtest
 
             var store = Placed["store"];
             int maintenanceBefore = loop.GetTotalMaintenanceCost();
-            ui.OnBuildingClicked(store);
+            if (!TryOpenBuildingInfo(ui, store, "철거 UI 버튼")) yield break;
             yield return Frames(1);
             ui.btnDemolish.onClick.Invoke();
             yield return Frames(1);
@@ -944,11 +1062,36 @@ namespace InfraTown.Tests.Playtest
             // 배드엔딩 순간에 이미 열려 있던 건물 정보창 (사용자 2026-11-25: 팀원 1이 게임 오버·클리어 창을 만드는 중 — 붙은 뒤에도 이 창으로 철거되는지 확인)
             var uiForDefeat = BuildingUIManager.Instance;
             var openedHouse = Placed.Where(kv => kv.Key.StartsWith("house") && kv.Value != null).Select(kv => kv.Value).Skip(1).FirstOrDefault();
-            if (uiForDefeat != null && uiForDefeat.btnDemolish != null && openedHouse != null) uiForDefeat.OnBuildingClicked(openedHouse);
+            if (uiForDefeat != null && uiForDefeat.btnDemolish != null && openedHouse != null && !TryOpenBuildingInfo(uiForDefeat, openedHouse, "게임 오버 전 정보창"))
+                uiForDefeat = null; // 정보창이 안 열리는 씬 — 아래 '열어 둔 정보창 철거' 확인은 생략
 
+            bool tipSeen = false; InfraTown.EventSystem.DialogueLine tipLine = null;
+            Action<InfraTown.EventSystem.DialogueData> onTip = d => { if (d != null && d.dialogueId.StartsWith("defeat_tip")) { tipSeen = true; tipLine = d.lines.FirstOrDefault(); } };
+            if (InfraTown.EventSystem.DialogueEventManager.Instance != null) InfraTown.EventSystem.DialogueEventManager.Instance.OnDialogueStarted += onTip;
             yield return WaitUntil(() => ended != GameResult.None, 40, "배드엔딩");
-            Check("나쁨 12주(3달) 연속 → 배드엔딩", ended == GameResult.Defeat && lastBad == 12, $"{ended}, 나쁨 {lastBad}주");
+            Check("최근 24주 중 나쁨 12주 → 배드엔딩", ended == GameResult.Defeat && lastBad == 12, $"{ended}, 나쁨 {lastBad}주");
             Check("엔딩 후 시간 정지", TimeManager.Instance.IsEventPaused);
+            yield return EndingUiCheck(GameResult.Defeat, "03b_defeat_ending_ui"); // 팀원 1 엔딩 화면이 있는 씬: 실제로 뜨는 창 확인 (PlaytestScreens.cs)
+            // 배드엔딩 팁 (사용자 기획 2026-12-16): 원인 한 줄(비서 말투)이 정해지고, 대화 트리거가 있는 씬이면 비서가 말함
+            Note($"배드엔딩 원인 {outcome.DefeatCause}: {outcome.DefeatTip}");
+            Check("배드엔딩 팁 한 줄 (원인이 정해지고 비서 말투 '~니다.')",
+                outcome.DefeatCause != DefeatCause.None && !string.IsNullOrEmpty(outcome.DefeatTip) && !outcome.DefeatTip.Contains("\n") && outcome.DefeatTip.EndsWith("니다."),
+                $"{outcome.DefeatCause}");
+            var trig = UnityEngine.Object.FindObjectOfType<InfraTown.EventSystem.DialogueTriggers>();
+            if (trig != null && !trig.FacilitiesOnly && InfraTown.EventSystem.DialogueEventManager.Instance != null)
+            {
+                var dm = InfraTown.EventSystem.DialogueEventManager.Instance;
+                bool tipPlayed = (dm.CurrentDialogue != null && dm.CurrentDialogue.dialogueId.StartsWith("defeat_tip")) || tipSeen;
+                for (int i = 0; i < 60 && !tipPlayed; i++)
+                {
+                    yield return Frames(1);
+                    tipPlayed = tipSeen || (dm.CurrentDialogue != null && dm.CurrentDialogue.dialogueId.StartsWith("defeat_tip"));
+                    if (!tipPlayed && dm.IsPlaying) dm.Next();
+                }
+                Check("배드엔딩 뒤 비서가 팁을 말함", tipPlayed && (tipLine == null || tipLine.speaker == "비서"), tipLine != null ? $"{tipLine.speaker}: {tipLine.text}" : "팁 대화가 안 나옴");
+                dm.OnDialogueStarted -= onTip;
+            }
+            else { Note(trig != null ? "이 씬의 대화 트리거는 '시설 대사만'(facilitiesOnly) — 엔딩·팁 대화를 띄우지 않으므로 팁 대사 확인 생략 (DefeatTip 값만 확인)" : "이 씬에는 대화 트리거가 없어 팁 대사는 확인 생략 (DefeatTip 값만 확인)"); if (InfraTown.EventSystem.DialogueEventManager.Instance != null) InfraTown.EventSystem.DialogueEventManager.Instance.OnDialogueStarted -= onTip; }
             // 사용자 기획 2026-11-24: 배드엔딩 = 게임 오버 → 건설·철거 불가
             Check("배드엔딩 뒤 건설 불가 (게임 오버)", outcome.IsGameOver && Place("road", 45, 35, null) == null
                 && BuildingManager.Instance.LastPlacementError == BuildingManager.GameOverPlacementError, BuildingManager.Instance.LastPlacementError);
@@ -982,9 +1125,10 @@ namespace InfraTown.Tests.Playtest
             }
             uiForDefeat?.CloseAllUI();
             TimeManager.Instance.OnWeeklyTick -= countWeek;
-            // 12주 동안 매주 주간 틱 → 지나간 주 수만큼 2%씩, 시설당 최대 10%
-            float expectedPerFacility = Mathf.Min(weeks * 2f, 10f);
-            Check($"필수 시설이 없던 {weeks}주 동안 미설치 감점이 시설마다 주 2%씩 쌓임 (최대 10%)",
+            // 매주 주간 틱 → 지나간 주 수만큼 주당 감점씩, 시설당 최대치까지 (2026-12-16 밸런스 3/16 — 실제 설정값을 읽음)
+            float perWeek = TestWorld.GetField<float>(sat, "missingPenaltyPerWeek"), maxPer = TestWorld.GetField<float>(sat, "maxMissingPenaltyPerFacility");
+            float expectedPerFacility = Mathf.Min(weeks * perWeek, maxPer);
+            Check($"필수 시설이 없던 {weeks}주 동안 미설치 감점이 시설마다 주 {perWeek:F0}%씩 쌓임 (최대 {maxPer:F0}%)",
                 Mathf.Approximately(sat.GetMissingFacilityPenalty(ServiceType.Hospital), expectedPerFacility) &&
                 Mathf.Approximately(sat.TotalMissingFacilityPenalty, expectedPerFacility * 4f),
                 $"병원 {sat.GetMissingFacilityPenalty(ServiceType.Hospital):F0}%, 합계 {sat.TotalMissingFacilityPenalty:F0}% (예상 {expectedPerFacility:F0}% × 4)");
@@ -992,15 +1136,17 @@ namespace InfraTown.Tests.Playtest
 
         private static IEnumerator VictoryCheck()
         {
-            // 엔딩 판정 새로 시작 (씬을 다시 불러오면 임시로 넣은 매니저가 사라지므로 같은 판에서 진행)
-            var old = GameOutcomeManager.Instance;
-            TimeManager.Instance.ReleaseEventPause(old);
-            UnityEngine.Object.Destroy(old);
-            yield return Frames(1);
-            GameLoopManager.Instance.gameObject.AddComponent<GameOutcomeManager>();
-            yield return Frames(2);
+            // 엔딩 판정 새로 시작 (씬을 다시 불러오면 임시로 넣은 매니저가 사라지므로 같은 판에서 진행).
+            // 같은 매니저를 빈 판정 상태로 되돌림 — 엔딩 화면 UI(팀원 1)가 처음 매니저를 붙잡고 있어서, 새로 만들면 해피엔딩 창이 뜨지 않음 (2026-12-16)
             var outcome = GameOutcomeManager.Instance;
-            Check("새 엔딩 판정 시작", outcome != null && outcome != old && !outcome.IsGameOver && !TimeManager.Instance.IsEventPaused);
+            outcome.ApplySaveState(new OutcomeSaveState());
+            // 승리 인구 기준(2026-12-16 밸런스 1,500명)은 주택 30채(300명) 시나리오에서 닿지 않으므로 이 판정만 0으로 (기준 자체는 단위 테스트 OutcomeBalanceTests)
+            TestWorld.SetField(outcome, "requiredPopulation", 0);
+            Note("⚠ 승리 인구 기준 1,500명을 이 시나리오(300명 마을)에서는 메모리에서만 0으로");
+            yield return Frames(2);
+            Check("새 엔딩 판정 시작", outcome != null && outcome.Result == GameResult.None && outcome.WeeksElapsed == 0 && !outcome.IsGameOver && !TimeManager.Instance.IsEventPaused);
+            var endingPanel = FindEndingPanel();
+            if (endingPanel != null) Check("[엔딩 화면] 판정을 새로 시작하면 배드엔딩 창이 닫힘", !endingPanel.gameObject.activeInHierarchy);
 
             foreach (var key in Placed.Keys.Where(k => k.StartsWith("landfill")).ToList())
             {
@@ -1026,8 +1172,9 @@ namespace InfraTown.Tests.Playtest
                 int startWeek = outcome.WeeksElapsed;
                 yield return WaitUntil(() => sat.TotalMissingFacilityPenalty <= 0f, 70, "미설치 감점 회복");
                 int weeks = outcome.WeeksElapsed - startWeek;
-                Check("다시 지으면 미설치 감점이 주마다 회복되어 0이 됨 (시설당 최대 10% → 5주 이내)",
-                    sat.TotalMissingFacilityPenalty <= 0f && weeks <= 5, $"{weeks}주 걸림");
+                int recoverWeeks = Mathf.CeilToInt(TestWorld.GetField<float>(sat, "maxMissingPenaltyPerFacility") / 2f) + 1; // 회복은 주 2%
+                Check($"다시 지으면 미설치 감점이 주마다 회복되어 0이 됨 (시설당 최대치 → {recoverWeeks}주 이내)",
+                    sat.TotalMissingFacilityPenalty <= 0f && weeks <= recoverWeeks, $"{weeks}주 걸림");
                 Note($"회복 후: 평균 {sat.CurrentAverageSatisfaction:F1}, 좋음 비율 {sat.GoodHousingRatio:P0}");
             }
 
@@ -1051,7 +1198,10 @@ namespace InfraTown.Tests.Playtest
 
             // 사용자 기획 2026-11-24: 해피엔딩은 게임 오버가 아니고 끝내기/계속하기 선택 → 계속하기면 배드엔딩 조건 없이 이어서
             Check("해피엔딩 = 게임 오버 아님, 선택 대기 (시간 정지)", !outcome.IsGameOver && outcome.IsVictoryChoicePending && TimeManager.Instance.IsEventPaused);
-            Check("계속하기 → 시간이 다시 흐름", outcome.ContinueAfterVictory() && outcome.IsFreePlay && !TimeManager.Instance.IsEventPaused);
+            bool pressed = false;
+            yield return EndingUiCheck(GameResult.Victory, "04b_victory_ending_ui", p => pressed = p); // 엔딩 화면이 있으면 [마을 계속 운영하기]를 실제로 누름
+            Check("계속하기 → 시간이 다시 흐름", (pressed || outcome.ContinueAfterVictory()) && outcome.IsFreePlay && !TimeManager.Instance.IsEventPaused,
+                pressed ? "엔딩 화면 버튼으로" : "코드로 (엔딩 화면 없음)");
             int freeStart = outcome.WeeksElapsed;
             yield return WaitWeeks(8);
             Check("계속하기 뒤 8주: 엔딩 판정 없이 계속", outcome.Result == GameResult.Victory && outcome.BadStreakWeeks == 0 && outcome.WeeksElapsed >= freeStart + 8,
@@ -1431,6 +1581,7 @@ namespace InfraTown.Tests.Playtest
             Application.logMessageReceived -= OnLog;
             EditorApplication.update -= Tick;
             SessionState.EraseBool(ActiveKey);
+            RestoreUnlocks(); // 메모리에서 바꾼 건물 데이터 해금 인구 되돌림 (에셋 파일은 저장하지 않음)
 
             if (ConsoleErrors.Count > 0) { _failed++; if (exitCode == 0) exitCode = 2; }
 
