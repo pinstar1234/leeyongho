@@ -42,6 +42,11 @@ namespace InfraTown.EventSystem
 
         [Tooltip("주인공·나레이션이 말하는 동안 오른쪽 인물 초상화에 곱할 색 (회색으로 가라앉힘)")]
         [SerializeField] private Color dimmedPortraitColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+        [Tooltip("주인공이 말하는 동안 오른쪽 인물 그림을 숨김 (2026-12-16 — 남겨 두면 주인공 말을 그 인물이 하는 것처럼 보임)")]
+        [SerializeField] private bool hideRightWhileProtagonistSpeaks = true;
+        [Tooltip("한 문장이 끝나면 줄을 바꿔 보여 줌 (2026-12-16 — 여러 문장이 한 줄로 이어져 읽기 불편했음)")]
+        [SerializeField] private bool lineBreakPerSentence = true;
+        public bool LineBreakPerSentence { get => lineBreakPerSentence; set => lineBreakPerSentence = value; }
 
         [Tooltip("주민·비서·이장님 등 다른 인물의 기본 초상화")]
         [SerializeField] private List<DialogueCharacter> characters = new List<DialogueCharacter>
@@ -127,7 +132,17 @@ namespace InfraTown.EventSystem
         /// 오른쪽 = 지금 말하는 다른 인물. 주인공·나레이션이 말할 때는 마지막(아직 없으면 다음)에 말하는 다른 인물이 그대로 남는다. 없으면 null
         /// </summary>
         public string RightSpeakerName { get; private set; }
-        public Sprite RightPortrait { get; private set; }
+
+        /// <summary>
+        /// 오른쪽 초상화. 주인공이 말하는 동안은 null (사용자 2026-12-16: 꼬마 그림이 남아 있으면 주인공 말을 꼬마가 하는 것처럼 보임 —
+        /// 주인공은 그림이 없으므로 상대 그림을 숨김). 나레이션 차례는 예전처럼 회색으로 남음. hideRightWhileProtagonistSpeaks를 끄면 예전 방식
+        /// </summary>
+        public Sprite RightPortrait
+        {
+            get => hideRightWhileProtagonistSpeaks && CurrentSide == DialogueSide.Left ? null : _rightPortrait;
+            private set => _rightPortrait = value;
+        }
+        private Sprite _rightPortrait;
 
         /// <summary>오른쪽 인물이 지금 말하고 있지 않음 (주인공·나레이션 차례) → 회색으로 가라앉혀 표시</summary>
         public bool IsRightDimmed => RightSpeakerName != null && CurrentSide != DialogueSide.Right;
@@ -329,7 +344,11 @@ namespace InfraTown.EventSystem
         }
 
         /// <summary>현재 줄을 모드(일반/쉬운)에 맞게</summary>
-        public string GetCurrentText() => PlayerProfile.ApplyTokens(CurrentLine?.GetText(useEasyText));
+        public string GetCurrentText()
+        {
+            string text = PlayerProfile.ApplyTokens(CurrentLine?.GetText(useEasyText));
+            return lineBreakPerSentence ? DialogueText.BreakSentences(text) : text;
+        }
 
         /// <summary>현재 줄의 초상화 (줄에 지정된 것 → 등록된 인물 기본 초상화)</summary>
         public Sprite GetCurrentPortrait() => GetPortrait(CurrentLine);

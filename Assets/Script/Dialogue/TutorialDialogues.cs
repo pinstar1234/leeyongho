@@ -665,6 +665,7 @@ namespace InfraTown.EventSystem
 
         private DialogueLine S(string text, string easy) => new DialogueLine(secretarySpeaker, text, easy);
         private DialogueLine P(string text, string easy) => new DialogueLine("{player}", text, easy);
+        private static int GoalPopulation() { var o = InfraTown.Core.GameOutcomeManager.Instance; return o != null ? o.RequiredPopulation : 1500; }
 
         /// <summary>기본 단계 ID의 임시 문장 (없는 ID면 null). 비서는 '~습니다' 말투로 담백하게, 주인공은 사무적이지만 친절하게 (사용자 지정 2026-12-16)</summary>
         public DialogueLine[] DefaultLines(string stepId) => stepId switch
@@ -733,6 +734,9 @@ namespace InfraTown.EventSystem
                   "ESC를 누르면 저장할 수 있습니다. 매주 자동으로도 저장됩니다."),
                 S("주민 불만이 큰 주가 쌓이면 마을이 버티지 못합니다. 10년 동안 모두가 살고 싶은 마을을 만들어 주십시오.",
                   "주민들이 오래 화나 있으면 안 됩니다. 10년 동안 좋은 마을을 만들어 주십시오."),
+                // 승리 조건 안내 (자체 QA 2026-12-16 — 인구 조건을 몰라 10년이 지나도 엔딩 없이 이어지는 판이 많았음. 숫자는 판정 매니저 값)
+                S($"10년이 지났을 때 주민이 {GoalPopulation():N0}명 이상이고, 필수 시설 네 곳을 갖추고, 살기 좋은 집이 열에 일곱 이상이면 성공입니다. 진행 상황은 ESC 메뉴의 '마을 목표'에서 보실 수 있습니다.",
+                  $"10년 뒤 주민 {GoalPopulation():N0}명, 필수 시설 네 곳, 좋은 집이 많으면 성공입니다. ESC 메뉴의 '마을 목표'에서 볼 수 있습니다."),
                 P("네, 고마워요. 열심히 해 볼게요.", "고마워요. 열심히 할게요."),
             },
             _ => null,

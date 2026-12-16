@@ -58,7 +58,7 @@ namespace InfraTown.Tests
             Assert.AreEqual("주인공", _dialogue.LeftSpeakerName);
             Assert.IsNull(_dialogue.GetCurrentPortrait(), "주인공은 이미지 없음");
             Assert.AreEqual("주민", _dialogue.RightSpeakerName);
-            Assert.AreEqual(_resident, _dialogue.RightPortrait);
+            Assert.IsNull(_dialogue.RightPortrait, "주인공이 말하는 동안 상대 그림은 숨김 (2026-12-16 — 상대가 말하는 것처럼 보임)");
             Assert.IsTrue(_dialogue.IsRightDimmed);
             Assert.AreEqual(_dialogue.DimmedPortraitColor, _dialogue.RightPortraitColor);
 
@@ -74,7 +74,7 @@ namespace InfraTown.Tests
             _dialogue.Next();
             Assert.AreEqual(DialogueSide.Left, _dialogue.CurrentSide);
             Assert.AreEqual("비서", _dialogue.RightSpeakerName, "주인공이 말할 때 오른쪽은 마지막 상대 유지");
-            Assert.AreEqual(_secretary, _dialogue.RightPortrait);
+            Assert.IsNull(_dialogue.RightPortrait, "주인공 차례: 상대 그림 숨김 (이름은 유지)");
             Assert.IsTrue(_dialogue.IsRightDimmed);
         }
 
@@ -124,7 +124,7 @@ namespace InfraTown.Tests
                 new DialogueLine("주민", "죄송해요", null, _residentAngry)));
 
             Assert.IsNull(_dialogue.GetCurrentPortrait());
-            Assert.AreEqual(_residentAngry, _dialogue.RightPortrait, "미리 세워 둔 인물도 그 줄의 표정");
+            Assert.IsNull(_dialogue.RightPortrait, "주인공 차례에는 미리 세워 둔 인물 그림도 숨김");
             _dialogue.Next();
             Assert.AreEqual(_residentAngry, _dialogue.RightPortrait);
         }

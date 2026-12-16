@@ -43,6 +43,8 @@ namespace InfraTown.Tests.Playtest
         private const float MiddleTolerance = 1.5f;
         private const string SpecFolder = "Assets/Data/Build/Spec";
         private const float TimeoutSeconds = 900f;
+        private const float PersonaTimeoutSeconds = 3600f; // 성향 측정(seed 10개 × 다회차)은 동시 실행 때 900초를 넘을 수 있음 (자체 QA 2026-12-16)
+        private static float CurrentTimeout => SessionState.GetString(ModeKey, "full").StartsWith("balance") ? PersonaTimeoutSeconds : TimeoutSeconds;
 
         private static readonly Stack<IEnumerator> Steps = new Stack<IEnumerator>();
         private static readonly List<string> Report = new List<string>();
@@ -160,9 +162,9 @@ namespace InfraTown.Tests.Playtest
                 if (cut != null && cut.IsPlaying) cut.Skip();
             }
 
-            if (EditorApplication.timeSinceStartup - _startTime > TimeoutSeconds)
+            if (EditorApplication.timeSinceStartup - _startTime > CurrentTimeout)
             {
-                Fail("전체 시간 초과", $"{TimeoutSeconds}초 안에 끝나지 않음");
+                Fail("전체 시간 초과", $"{CurrentTimeout}초 안에 끝나지 않음");
                 Finish(1);
                 return;
             }
@@ -214,11 +216,19 @@ namespace InfraTown.Tests.Playtest
             {
                 // balance_pN = 성향 N의 seed N001~N010, balance_pNsK = seed를 K만큼 밀어 N(K+1)~N(K+10) (다른 seed로 다시 측정)
                 string rest = mode.Substring("balance_p".Length);
+                int gIdx = rest.IndexOf('g'); // balance_pNsKgG = 성향 세대 G (10회차마다 새로 생성, 자체 QA 2026-12-16)
+                PersonaGeneration = 0;
+                if (gIdx > 0) { int.TryParse(rest.Substring(gIdx + 1), out int gen); PersonaGeneration = Mathf.Max(0, gen); rest = rest.Substring(0, gIdx); }
                 int sIdx = rest.IndexOf('s');
                 int offset = 0;
                 if (sIdx > 0) int.TryParse(rest.Substring(sIdx + 1), out offset);
                 int.TryParse(sIdx > 0 ? rest.Substring(0, sIdx) : rest, out int persona);
-                yield return PersonaBatch(Mathf.Clamp(persona, 1, 5), Mathf.Max(0, offset)); // PlaytestPersonas.cs — 성향별 seed 10개
+                yield return PersonaBatch(Mathf.Clamp(persona, 1, RandomPersonaLastId), Mathf.Max(0, offset)); // PlaytestPersonas.cs — 성향별 seed 10개 (6~10은 자체 QA 2026-12-16 추가, 11~20은 무작위 성향)
+                yield break;
+            }
+            if (mode == "assets")
+            {
+                yield return AssetScenario(); // PlaytestAssets.cs — 에셋·UI 오류 검사 (씬 그대로, 자체 QA 7회차)
                 yield break;
             }
             // 튜토리얼·대화 모드는 씬 그대로 (시작 마을도 실제 흐름의 일부), 나머지는 빈 맵에서
@@ -1055,10 +1065,33 @@ namespace InfraTown.Tests.Playtest
             if (uiForDefeat != null && uiForDefeat.btnDemolish != null && openedHouse != null && !TryOpenBuildingInfo(uiForDefeat, openedHouse, "게임 오버 전 정보창"))
                 uiForDefeat = null; // 정보창이 안 열리는 씬 — 아래 '열어 둔 정보창 철거' 확인은 생략
 
+            bool tipSeen = false; InfraTown.EventSystem.DialogueLine tipLine = null;
+            Action<InfraTown.EventSystem.DialogueData> onTip = d => { if (d != null && d.dialogueId.StartsWith("defeat_tip")) { tipSeen = true; tipLine = d.lines.FirstOrDefault(); } };
+            if (InfraTown.EventSystem.DialogueEventManager.Instance != null) InfraTown.EventSystem.DialogueEventManager.Instance.OnDialogueStarted += onTip;
             yield return WaitUntil(() => ended != GameResult.None, 40, "배드엔딩");
-            Check("나쁨 12주(3달) 연속 → 배드엔딩", ended == GameResult.Defeat && lastBad == 12, $"{ended}, 나쁨 {lastBad}주");
+            Check("최근 24주 중 나쁨 12주 → 배드엔딩", ended == GameResult.Defeat && lastBad == 12, $"{ended}, 나쁨 {lastBad}주");
             Check("엔딩 후 시간 정지", TimeManager.Instance.IsEventPaused);
             yield return EndingUiCheck(GameResult.Defeat, "03b_defeat_ending_ui"); // 팀원 1 엔딩 화면이 있는 씬: 실제로 뜨는 창 확인 (PlaytestScreens.cs)
+            // 배드엔딩 팁 (사용자 기획 2026-12-16): 원인 한 줄(비서 말투)이 정해지고, 대화 트리거가 있는 씬이면 비서가 말함
+            Note($"배드엔딩 원인 {outcome.DefeatCause}: {outcome.DefeatTip}");
+            Check("배드엔딩 팁 한 줄 (원인이 정해지고 비서 말투 '~니다.')",
+                outcome.DefeatCause != DefeatCause.None && !string.IsNullOrEmpty(outcome.DefeatTip) && !outcome.DefeatTip.Contains("\n") && outcome.DefeatTip.EndsWith("니다."),
+                $"{outcome.DefeatCause}");
+            var trig = UnityEngine.Object.FindObjectOfType<InfraTown.EventSystem.DialogueTriggers>();
+            if (trig != null && !trig.FacilitiesOnly && InfraTown.EventSystem.DialogueEventManager.Instance != null)
+            {
+                var dm = InfraTown.EventSystem.DialogueEventManager.Instance;
+                bool tipPlayed = (dm.CurrentDialogue != null && dm.CurrentDialogue.dialogueId.StartsWith("defeat_tip")) || tipSeen;
+                for (int i = 0; i < 60 && !tipPlayed; i++)
+                {
+                    yield return Frames(1);
+                    tipPlayed = tipSeen || (dm.CurrentDialogue != null && dm.CurrentDialogue.dialogueId.StartsWith("defeat_tip"));
+                    if (!tipPlayed && dm.IsPlaying) dm.Next();
+                }
+                Check("배드엔딩 뒤 비서가 팁을 말함", tipPlayed && (tipLine == null || tipLine.speaker == "비서"), tipLine != null ? $"{tipLine.speaker}: {tipLine.text}" : "팁 대화가 안 나옴");
+                dm.OnDialogueStarted -= onTip;
+            }
+            else { Note(trig != null ? "이 씬의 대화 트리거는 '시설 대사만'(facilitiesOnly) — 엔딩·팁 대화를 띄우지 않으므로 팁 대사 확인 생략 (DefeatTip 값만 확인)" : "이 씬에는 대화 트리거가 없어 팁 대사는 확인 생략 (DefeatTip 값만 확인)"); if (InfraTown.EventSystem.DialogueEventManager.Instance != null) InfraTown.EventSystem.DialogueEventManager.Instance.OnDialogueStarted -= onTip; }
             // 사용자 기획 2026-11-24: 배드엔딩 = 게임 오버 → 건설·철거 불가
             Check("배드엔딩 뒤 건설 불가 (게임 오버)", outcome.IsGameOver && Place("road", 45, 35, null) == null
                 && BuildingManager.Instance.LastPlacementError == BuildingManager.GameOverPlacementError, BuildingManager.Instance.LastPlacementError);

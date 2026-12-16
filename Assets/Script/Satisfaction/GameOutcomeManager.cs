@@ -316,6 +316,21 @@ namespace InfraTown.Core
         }
 
         /// <summary>지난 정산에서 돈이 모자라 유지비를 다 못 냈거나 전력·가스를 정한 만큼 못 샀는지</summary>
+        /// <summary>돈 때문에 졌을 때 무엇이 돈을 먹었는지 (유지비 / 전력·가스 과다 구매 / 그 밖) — 엔딩 UI나 테스트용</summary>
+        public MoneyShortReason DefeatMoneyReason { get; private set; }
+
+        private static MoneyShortReason PickMoneyReasonNow()
+        {
+            var eco = InfraTown.Economy.EconomyManager.Instance;
+            var power = InfraTown.Power.PowerManager.Instance;
+            var gas = InfraTown.Gas.GasManager.Instance;
+            int maintenance = GameLoopManager.Instance != null ? GameLoopManager.Instance.GetTotalMaintenanceCost() : 0;
+            int subsidy = eco != null ? eco.GetMaxEligibleSubsidy() : 0;
+            return DefeatTips.PickMoneyReason(maintenance, subsidy,
+                power != null ? power.TargetPurchasedPower : 0, power != null ? power.NextMonthExpectedUsage : 0,
+                gas != null ? gas.TargetPurchasedGas : 0, gas != null ? gas.NextMonthExpectedUsage : 0);
+        }
+
         private static bool IsMoneyShortNow()
         {
             var eco = InfraTown.Economy.EconomyManager.Instance;
@@ -350,6 +365,13 @@ namespace InfraTown.Core
             var service = ServiceAccessibilityManager.Instance;
             if (service != null) foreach (var t in requiredServices) if (service.IsServiceMissing(t)) missing.Add(t);
             DefeatTip = DefeatTips.GetTip(DefeatCause, missing);
+            if (DefeatCause == DefeatCause.Money)
+            {
+                // 무엇이 돈을 먹었는지에 맞춰 팁을 고름 (자체 QA 2026-12-16)
+                DefeatMoneyReason = PickMoneyReasonNow();
+                DefeatTip = DefeatTips.GetMoneyTip(DefeatMoneyReason);
+            }
+            else DefeatMoneyReason = MoneyShortReason.General;
             Debug.Log($"[GameOutcomeManager] 배드엔딩 원인 {DefeatCause} — {DefeatTip}");
         }
 

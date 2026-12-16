@@ -47,6 +47,8 @@ namespace InfraTown.EventSystem
     {
         [Tooltip("시설 이벤트만 사용하고 오프닝, 튜토리얼, 해금 및 엔딩 대화는 시작하지 않습니다.")]
         [SerializeField] private bool facilitiesOnly;
+        /// <summary>시설 대사만 쓰는 씬인지 (오프닝·튜토리얼·해금·엔딩·배드엔딩 팁 대화 없음 — Map_Build)</summary>
+        public bool FacilitiesOnly => facilitiesOnly;
         public IReadOnlyList<EssentialFacilityDialogue> Facilities => essentialDialogues;
 
         [Header("0. 주인공 이름")]
@@ -220,7 +222,9 @@ namespace InfraTown.EventSystem
                 _outcome.OnGameEnded -= HandleGameEnded;
             }
             if (_time != null) _time.OnDateChanged -= HandleDateChanged;
-            if (_buildings != null) BuildingInstance.OnConstructionCompleted -= HandleBuildingPlaced;
+            // 정적 이벤트는 매니저가 먼저 사라져도(_buildings가 Unity null) 반드시 해제 — 안 하면 씬을 다시 열거나 불러온 뒤에도
+            // 사라진 트리거가 예전 상태로 첫 완공 대화를 다시 띄웠음 (자체 QA 2026-12-16, 성향 10 저장·불러오기 반복에서 발견)
+            if (_subscribedConstruction) { BuildingInstance.OnConstructionCompleted -= HandleBuildingPlaced; _subscribedConstruction = false; }
         }
 
         private void TrySubscribe()
@@ -251,6 +255,7 @@ namespace InfraTown.EventSystem
                 _buildings = BuildingManager.Instance;
                 // 필수 시설 첫 설치 대사는 공사가 끝났을 때 (2026-12-03 공사 기간 — 기간 0이면 설치하자마자)
                 BuildingInstance.OnConstructionCompleted += HandleBuildingPlaced;
+                _subscribedConstruction = true;
             }
 
             if (!facilitiesOnly && _population == null && PopulationManager.Instance != null)
@@ -332,6 +337,9 @@ namespace InfraTown.EventSystem
                     continue;
                 }
 
+                // 공사 중이면 세지도 되돌리지도 않음 — 짓고 있는데 "없다"는 불만이 나오지 않게 (자체 QA 6회차, 감점의 '개선 기대감'과 같은 기준)
+                if (SatisfactionManager.IsServiceUnderConstruction(entry.service)) continue;
+
                 if (countOnlyWhenNotGood && townIsGood) continue;
 
                 if (state.threshold < 0) state.threshold = RollComplaintWeeks();
@@ -374,8 +382,11 @@ namespace InfraTown.EventSystem
 
         // ───────────────── 3) 필수 시설 설치 ─────────────────
 
+        private bool _subscribedConstruction;
+
         private void HandleBuildingPlaced(BuildingInstance building)
         {
+            if (this == null) return; // 사라진 트리거 (씬 전환 중)
             if (building == null || building.Data == null) return;
             var type = ServiceAccessibilityManager.GetServiceType(building.Data);
             if (!type.HasValue) return;

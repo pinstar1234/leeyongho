@@ -1025,7 +1025,7 @@ namespace InfraTown.Testing
             gas.SetTargetPurchasedGas((need / 2) / 10 * 10);
             gas.ProcessMonthlyGasPurchase();
             yield return Frames(1);
-            float basePenalty = 0f; // 가스 부족 기본 감점(gasShortageBasePenalty)은 기본 0
+            float basePenalty = gas.CurrentShortageBasePenalty; // 가스 부족 기본 감점(인구 조건 포함, 임시값이라 실제 값을 읽음)
             float expectedPenalty = basePenalty + (80f - basePenalty) * (1f - (float)gas.CurrentAvailableGas / need);
             Expect(Mathf.Abs(gas.GetGasShortageSatisfactionPenalty() - expectedPenalty) < 0.01f,
                 $"가스 부족 감점 {gas.GetGasShortageSatisfactionPenalty():F2} (예상 {expectedPenalty:F2}, {gas.CurrentAvailableGas}/{need})");

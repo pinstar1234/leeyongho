@@ -210,6 +210,21 @@ namespace InfraTown.Tests
         }
 
         [Test]
+        public void 돈_부족_팁은_무엇이_돈을_먹었는지에_맞춘다()
+        {
+            // 자체 QA 2026-12-16: 유지비가 지원금보다 큰 마을, 쓰는 양의 2배씩 사는 마을에도 '건설에 다 쓰지 말라'만 나왔음
+            Assert.AreEqual(MoneyShortReason.Upkeep, DefeatTips.PickMoneyReason(13000, 12800, 300, 300, 100, 100), "유지비 ≥ 지원금");
+            Assert.AreEqual(MoneyShortReason.Overbuying, DefeatTips.PickMoneyReason(5000, 12800, 600, 300, 100, 100), "전력을 2배 삼");
+            Assert.AreEqual(MoneyShortReason.Overbuying, DefeatTips.PickMoneyReason(5000, 12800, 300, 300, 200, 100), "가스를 2배 삼");
+            Assert.AreEqual(MoneyShortReason.General, DefeatTips.PickMoneyReason(5000, 12800, 330, 300, 110, 100), "넉넉한 정도는 그대로");
+            StringAssert.Contains("철거", DefeatTips.GetMoneyTip(MoneyShortReason.Upkeep));
+            StringAssert.Contains("구매량", DefeatTips.GetMoneyTip(MoneyShortReason.Overbuying));
+            Assert.AreEqual(DefeatTips.GetTip(DefeatCause.Money), DefeatTips.GetMoneyTip(MoneyShortReason.General));
+            foreach (MoneyShortReason r in System.Enum.GetValues(typeof(MoneyShortReason)))
+                StringAssert.EndsWith("니다.", DefeatTips.GetMoneyTip(r));
+        }
+
+        [Test]
         public void 필수_시설_미설치_감점은_주마다_3점_시설당_최대_16점()
         {
             var go = new UnityEngine.GameObject("sat");

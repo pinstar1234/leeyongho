@@ -19,6 +19,17 @@ namespace InfraTown.Satisfaction
         }
     }
 
+    /// <summary>
+    /// 돈 때문에 졌을 때 무엇이 돈을 먹었는지 (자체 QA 2026-12-16 — 유지비가 지원금보다 큰 마을, 전력·가스를 쓰는 양의 2배씩 사는 마을에
+    /// '건설에 다 쓰지 말라'는 팁만 나와 실제 원인과 맞지 않았음)
+    /// </summary>
+    public enum MoneyShortReason
+    {
+        General,    // 건설에 다 써서 정산 때 돈이 없음
+        Upkeep,     // 유지비만으로 지원금을 넘음 → 남는 건물 철거
+        Overbuying, // 전력·가스를 쓰는 양보다 훨씬 많이 삼 → 구매량 줄이기
+    }
+
     /// <summary>배드엔딩 원인 (사용자 기획 2026-12-16 — 왜 졌는지 팁으로 짧게 알려 줌)</summary>
     public enum DefeatCause
     {
@@ -71,6 +82,32 @@ namespace InfraTown.Satisfaction
                     return "돈이 모자라 전기와 가스를 다 사지 못했습니다. 건설에 다 쓰지 말고 다음 정산 때 쓸 돈을 남겨 두시는 편이 좋습니다.";
                 default:
                     return "주민 만족도가 오래 낮았습니다. 종합 현황에서 주민들이 무엇을 불편해하는지 먼저 살펴보시는 편이 좋습니다.";
+            }
+        }
+
+        /// <summary>쓰는 양 대비 이 배율보다 많이 사면 '많이 산다'로 봄 (임시값)</summary>
+        public const float OverbuyingRatio = 1.4f;
+
+        /// <summary>돈 부족의 주된 원인: 유지비 ≥ 지원금이면 유지비, 아니면 전력·가스 구매량이 다음 달 사용량의 1.4배를 넘고 그 초과분 값이 크면 과다 구매</summary>
+        public static MoneyShortReason PickMoneyReason(int maintenance, int subsidy, int powerTarget, int powerNeed, int gasTarget, int gasNeed)
+        {
+            if (maintenance > 0 && maintenance >= subsidy) return MoneyShortReason.Upkeep;
+            bool overPower = powerNeed > 0 && powerTarget > powerNeed * OverbuyingRatio;
+            bool overGas = gasNeed > 0 && gasTarget > gasNeed * OverbuyingRatio;
+            return overPower || overGas ? MoneyShortReason.Overbuying : MoneyShortReason.General;
+        }
+
+        /// <summary>돈 때문에 졌을 때 원인에 맞춘 한 줄 (비서 말투)</summary>
+        public static string GetMoneyTip(MoneyShortReason reason)
+        {
+            switch (reason)
+            {
+                case MoneyShortReason.Upkeep:
+                    return "건물 유지비가 지원금보다 많아 전기와 가스를 살 돈이 남지 않았습니다. 쓰지 않는 건물을 철거해 유지비를 줄이시는 편이 좋습니다.";
+                case MoneyShortReason.Overbuying:
+                    return "전기와 가스를 쓰는 양보다 훨씬 많이 사느라 돈이 모자랐습니다. 종합 현황에서 구매량을 쓰는 만큼으로 줄이시는 편이 좋습니다.";
+                default:
+                    return GetTip(DefeatCause.Money);
             }
         }
 
