@@ -6,7 +6,7 @@ namespace InfraTown.UI
 {
     // 도움말 전용 시연. 실제 지도와 건설 상태에는 접근하지 않는다.
     [RequireComponent(typeof(CanvasRenderer))]
-    internal sealed class ConstructionHelpDemo : MaskableGraphic
+    internal sealed partial class ConstructionHelpDemo : MaskableGraphic
     {
         private const float BuildDuration = 4.6f;
         private const float DemolitionDuration = 6f;
@@ -27,7 +27,19 @@ namespace InfraTown.UI
 
         internal bool Playing { get; set; }
         internal TMP_Text DemolitionCaption { private get; set; }
-        private float Duration => mode == HelpDemo.Demolition ? DemolitionDuration : BuildDuration;
+        internal TMP_Text StepTitle { private get; set; }
+        internal TMP_Text StepDetail { private get; set; }
+        private bool HasStepLabels => mode is HelpDemo.RotationAndVariants or HelpDemo.ConstructionDuration
+            or HelpDemo.BulkDemolition or HelpDemo.DemolitionDuration;
+        private float Duration => mode switch
+        {
+            HelpDemo.Demolition => DemolitionDuration,
+            HelpDemo.RotationAndVariants => 11f,
+            HelpDemo.BulkDemolition => 12f,
+            HelpDemo.ConstructionDuration => 8f,
+            HelpDemo.DemolitionDuration => 6f,
+            _ => BuildDuration
+        };
 
         internal void Restart(HelpDemo demo)
         {
@@ -35,7 +47,9 @@ namespace InfraTown.UI
             elapsed = 0f;
             Playing = true;
             DemolitionCaption.gameObject.SetActive(mode == HelpDemo.Demolition);
-            if (mode == HelpDemo.Demolition) UpdateDemolitionCaption();
+            StepTitle.gameObject.SetActive(HasStepLabels);
+            StepDetail.gameObject.SetActive(HasStepLabels);
+            UpdateCaptions();
             SetVerticesDirty();
         }
 
@@ -43,7 +57,7 @@ namespace InfraTown.UI
         {
             if (!Playing) return;
             elapsed = Mathf.Repeat(elapsed + Time.unscaledDeltaTime, Duration);
-            if (mode == HelpDemo.Demolition) UpdateDemolitionCaption();
+            UpdateCaptions();
             SetVerticesDirty();
         }
 
@@ -55,6 +69,13 @@ namespace InfraTown.UI
             var art = new HelpIllustration(vertices, rect, YardWidth, YardHeight);
             art.Box(0, 0, YardWidth, YardHeight, new Color32(104, 126, 66, 255));
             DrawGrid(art);
+
+            if (HasStepLabels)
+            {
+                DrawStepScene(art);
+                DrawPlaybackProgress(art);
+                return;
+            }
 
             Tree(art, 81f, 245f, 1f);
             Tree(art, 682f, 237f, 1.12f);
@@ -70,6 +91,11 @@ namespace InfraTown.UI
             if (mode == HelpDemo.Demolition) DrawDemolition(art);
             else DrawConstruction(art);
 
+            DrawPlaybackProgress(art);
+        }
+
+        private void DrawPlaybackProgress(HelpIllustration art)
+        {
             art.Box(0, 0, YardWidth, 54, new Color32(32, 43, 26, 235));
             art.Box(164, 25, 552, 4, new Color32(174, 177, 127, 255));
             art.Box(164, 25, 552 * (elapsed / Duration), 4, new Color32(248, 223, 158, 255));
@@ -186,12 +212,13 @@ namespace InfraTown.UI
             art.Disc(new Vector2(x - 10 * scale, y + 18 * scale), 16 * scale, new Color32(83, 115, 56, 255));
         }
 
-        private static void House(HelpIllustration art, int column, bool preview)
+        private static void House(HelpIllustration art, int column, bool preview, Color? tint = null)
         {
-            var wall = preview ? new Color32(154, 222, 109, 225) : new Color32(236, 213, 159, 255);
-            var side = preview ? new Color32(119, 188, 86, 230) : new Color32(201, 166, 112, 255);
-            var roof = preview ? new Color32(176, 235, 131, 227) : new Color32(182, 117, 66, 255);
-            var shade = preview ? new Color32(92, 154, 68, 235) : new Color32(135, 83, 44, 255);
+            Color multiplier = tint ?? Color.white;
+            var wall = multiplier * (preview ? new Color32(154, 222, 109, 225) : new Color32(236, 213, 159, 255));
+            var side = multiplier * (preview ? new Color32(119, 188, 86, 230) : new Color32(201, 166, 112, 255));
+            var roof = multiplier * (preview ? new Color32(176, 235, 131, 227) : new Color32(182, 117, 66, 255));
+            var shade = multiplier * (preview ? new Color32(92, 154, 68, 235) : new Color32(135, 83, 44, 255));
             if (preview)
             {
                 art.Quad(TilePoint(column, 0f), TilePoint(column + 1, 0f),
@@ -208,12 +235,25 @@ namespace InfraTown.UI
             art.Quad(frontLeft, frontRight, frontRight + height, frontLeft + height, wall);
             art.Quad(frontRight, backRight, backRight + height, frontRight + height, side);
 
-            Vector2 eaveLeft = frontLeft + height + new Vector2(-6, 0);
-            Vector2 eaveRight = frontRight + height + new Vector2(6, 0);
-            Vector2 frontPeak = (frontLeft + frontRight) * .5f + height + new Vector2(0, 29);
             Vector2 depth = backLeft - frontLeft;
-            art.Triangle(eaveLeft, eaveRight, frontPeak, shade);
-            art.Quad(frontPeak, frontPeak + depth, eaveRight + depth, eaveRight, roof);
+            Vector2 overhang = depth * .09f;
+            Vector2 eaveLeft = frontLeft + height + new Vector2(-7, 0) - overhang;
+            Vector2 eaveRight = frontRight + height + new Vector2(7, 0) - overhang;
+            Vector2 frontRidge = (eaveLeft + eaveRight) * .5f + new Vector2(0, 24);
+            Vector2 roofRun = depth + overhang * 2;
+            Vector2 backRidge = frontRidge + roofRun;
+            art.Triangle(frontLeft + height, frontRight + height, frontRidge, wall);
+            art.Quad(eaveLeft, frontRidge, backRidge, eaveLeft + roofRun, roof * .90f);
+            art.Quad(frontRidge, backRidge, eaveRight + roofRun, eaveRight, roof);
+            for (int row = 1; row <= 2; row++)
+            {
+                Vector2 tileCourse = Vector2.Lerp(frontRidge, eaveRight, row / 3f);
+                art.Line(tileCourse, tileCourse + roofRun, 1.3f, roof * .82f);
+            }
+            art.Line(frontRidge, backRidge, 2.5f, shade);
+            art.Line(eaveLeft, frontRidge, 3f, shade);
+            art.Line(frontRidge, eaveRight, 3f, shade);
+            art.Line(eaveRight, eaveRight + roofRun, 2.5f, shade);
             art.Box(frontLeft.x + 13, frontLeft.y, 13, 24, shade);
             art.Box(frontRight.x - 23, frontLeft.y + 22, 11, 11, shade);
         }

@@ -45,27 +45,28 @@ namespace InfraTown.Tests
         }
 
         [Test]
-        public void 도움말은_월_넘기기_위에서_열리고_탭별_안내와_시연을_전환한다()
+        public void 도움말은_건설바_오른쪽에서_열리고_탭별_안내와_시연을_전환한다()
         {
             var hud = new GameObject("HUD", typeof(RectTransform), typeof(Canvas));
             try
             {
-                var skip = new GameObject("1달 넘기기", typeof(RectTransform));
-                skip.transform.SetParent(hud.transform, false);
+                var dock = new GameObject("Build Dock", typeof(RectTransform));
+                dock.transform.SetParent(hud.transform, false);
                 var help = hud.AddComponent<ConstructionHelpWindow>();
-                TestWorld.SetField(help, "monthSkipButton", (RectTransform)skip.transform);
+                TestWorld.SetField(help, "buildDock", (RectTransform)dock.transform);
                 TestWorld.SetField(help, "font", AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/Font/Maplestory Bold SDF.asset"));
                 TestWorld.Invoke(help, "Start");
 
-                var launcher = skip.GetComponentInChildren<Button>();
+                var launcher = dock.GetComponentInChildren<Button>();
                 Assert.IsNotNull(launcher.GetComponent<CanvasRenderer>(), "도움말 버튼에는 CanvasRenderer가 필요함");
                 var demoGraphic = TestWorld.GetField<Graphic>(help, "demo");
                 Assert.IsNotNull(demoGraphic.GetComponent<CanvasRenderer>(), "건축 시연에는 CanvasRenderer가 필요함");
                 var placement = (RectTransform)launcher.transform;
-                Assert.AreEqual(new Vector2(.5f, 1f), placement.anchorMin);
+                Assert.AreSame(dock.transform, placement.parent);
+                Assert.AreEqual(new Vector2(1f, 0f), placement.anchorMin);
                 Assert.AreEqual(placement.anchorMin, placement.anchorMax);
-                Assert.AreEqual(new Vector2(.5f, 0f), placement.pivot);
-                Assert.AreEqual(new Vector3(2.5f, 16.5f, 0f), placement.anchoredPosition3D);
+                Assert.AreEqual(new Vector2(1f, .5f), placement.pivot);
+                Assert.AreEqual(new Vector2(-32f, 108f), placement.anchoredPosition);
                 Assert.AreEqual(new Vector2(50f, 50f), placement.sizeDelta);
 
                 var tutorial = _world.CreateManager<TutorialDialogues>();
@@ -130,7 +131,7 @@ namespace InfraTown.Tests
                 var expectedTopics = new[]
                 {
                     new[] { "건축 기본", "연속건축", "회전과 모양", "건설 조건", "공사 기간" },
-                    new[] { "철거 기본", "철거 모드", "철거 기간", "공사 취소", "철거의 영향" },
+                    new[] { "철거 기본", "철거 모드", "일괄 철거", "철거 기간", "공사 취소", "철거의 영향" },
                     new[] { "인구와 만족도", "전력과 가스", "자금과 지원금", "시간과 계절", "목표와 엔딩", "저장과 설정" }
                 };
                 tabs[0].onClick.Invoke();
@@ -139,25 +140,43 @@ namespace InfraTown.Tests
                 var sectionTexts = TestWorld.GetField<TextMeshProUGUI[]>(help, "sectionTexts");
                 tabs[1].onClick.Invoke();
                 topics[1][1].onClick.Invoke();
-                StringAssert.Contains("화면 오른쪽 아래", sectionTexts[0].text);
-                StringAssert.Contains("여러 건물", sectionTexts[1].text);
-                StringAssert.Contains("하나씩", sectionTexts[2].text);
+                StringAssert.Contains("‘인프라’ 바로 오른쪽", sectionTexts[0].text);
+                StringAssert.Contains("마우스 왼쪽 버튼", sectionTexts[1].text);
+                StringAssert.Contains("다시 클릭", sectionTexts[2].text);
+                var stepTitle = demoGraphic.transform.Find("Step Title").GetComponentInChildren<TMP_Text>();
+                var stepDetail = demoGraphic.transform.Find("Step Detail").GetComponentInChildren<TMP_Text>();
+                void AssertStep(Button topicButton, float elapsed, string expectedTitle, string expectedDetail)
+                {
+                    topicButton.onClick.Invoke();
+                    Assert.IsTrue(playback.gameObject.activeInHierarchy);
+                    TestWorld.SetField(demoGraphic, "elapsed", elapsed);
+                    TestWorld.Invoke(demoGraphic, "UpdateCaptions");
+                    Assert.AreEqual(expectedTitle, stepTitle.text);
+                    StringAssert.Contains(expectedDetail, stepDetail.text);
+                }
+                AssertStep(topics[0][2], 6.5f, "R 키로 도로 모양 바꾸기", "T자");
+                AssertStep(topics[0][4], 2.8f, "주택 공사 중", "1주");
+                AssertStep(topics[0][4], 4.6f, "주택 완공", "수용 인구");
+                AssertStep(topics[1][2], 6.5f, "확인창에서 유지하기", "그대로");
+                AssertStep(topics[1][2], 11f, "일괄 철거 시작", "붉게");
+                AssertStep(topics[1][3], 1.2f, "주택 철거 중", "1주");
+                AssertStep(topics[1][3], 3.2f, "철거 완료", "빈 칸");
 
                 for (int group = 0; group < expectedTopics.Length; group++)
                 {
                     tabs[group].onClick.Invoke();
                     var names = expectedTopics[group];
                     Assert.AreEqual(names.Length, topics[group].Length);
-                    int firstTextTopic = group == 0 ? 2 : group == 1 ? 1 : 0;
-                    for (int item = firstTextTopic; item < names.Length; item++)
+                    for (int item = 0; item < names.Length; item++)
                     {
                         var button = topics[group][item];
                         Assert.IsTrue(button.gameObject.activeInHierarchy);
                         button.onClick.Invoke();
                         Assert.AreEqual(names[item], title.text);
-                        Assert.IsFalse(playback.gameObject.activeInHierarchy);
-                        foreach (var text in sectionTexts)
-                            Assert.IsNotEmpty(text.text);
+                        bool hasDemo = group == 0 && item != 3 || group == 1 && item is 0 or 2 or 3;
+                        Assert.AreEqual(hasDemo, playback.gameObject.activeInHierarchy);
+                        if (hasDemo) Assert.IsNotEmpty(TestWorld.GetField<TMP_Text>(help, "instructions").text);
+                        else foreach (var text in sectionTexts) Assert.IsNotEmpty(text.text);
                     }
                 }
 

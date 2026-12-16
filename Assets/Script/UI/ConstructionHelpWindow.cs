@@ -11,7 +11,7 @@ namespace InfraTown.UI
 {
     public sealed class ConstructionHelpWindow : MonoBehaviour
     {
-        [SerializeField] private RectTransform monthSkipButton;
+        [SerializeField] private RectTransform buildDock;
         [SerializeField] private TMP_FontAsset font;
         [SerializeField] private Sprite paper;
         [SerializeField] private Sprite wood;
@@ -46,17 +46,17 @@ namespace InfraTown.UI
 
         private void Start()
         {
-            var root = monthSkipButton.GetComponentInParent<Canvas>().rootCanvas.transform;
+            var root = GetComponentInParent<Canvas>().rootCanvas.transform;
             overlay = Layer(root, "Construction Help Overlay", 80);
             Stretch(overlay, Vector2.zero, Vector2.one);
             GamePauseMenu.AddImage(overlay, new Color(0.09f, 0.12f, 0.06f, 0.53f), true);
             BuildPanel();
             overlay.gameObject.SetActive(false);
 
-            var launcherLayer = Layer(monthSkipButton, "Construction Help Launcher", 81);
-            launcherLayer.anchorMin = launcherLayer.anchorMax = new Vector2(0.5f, 1f);
-            launcherLayer.pivot = new Vector2(0.5f, 0f);
-            launcherLayer.anchoredPosition3D = new Vector3(2.5f, 16.5f, 0f);
+            var launcherLayer = Layer(buildDock, "Construction Help Launcher", 81);
+            launcherLayer.anchorMin = launcherLayer.anchorMax = new Vector2(1f, 0f);
+            launcherLayer.pivot = new Vector2(1f, 0.5f);
+            launcherLayer.anchoredPosition = new Vector2(-32f, 108f);
             launcherLayer.sizeDelta = new Vector2(50f, 50f);
             var circle = launcherLayer.gameObject.AddComponent<HelpCircleGraphic>();
             launcher = launcherLayer.gameObject.AddComponent<Button>();
@@ -168,6 +168,10 @@ namespace InfraTown.UI
             demo.raycastTarget = false;
             var caption = Region(demo.transform, "Demolition Step", .68f, .74f, .97f, .875f);
             demo.DemolitionCaption = Label(caption, "", 26f, Cream, TextAlignmentOptions.Center);
+            demo.StepTitle = Label(Region(demo.transform, "Step Title", .035f, .84f, .965f, .98f),
+                "", 30f, Cream, TextAlignmentOptions.Center);
+            demo.StepDetail = Label(Region(demo.transform, "Step Detail", .035f, .19f, .965f, .32f),
+                "", 26f, Cream, TextAlignmentOptions.Center);
             playbackButton = MakeButton(frame, "일시정지", .02f, .04f, .19f, .20f, selected, Cream, 23f, TogglePlayback);
             playbackLabel = playbackButton.GetComponentInChildren<TextMeshProUGUI>();
             instructions = Label(Region(demoPage, "Instructions", .017f, .73f, .983f, .985f), "", 32f, Ink, TextAlignmentOptions.MidlineLeft);

@@ -186,7 +186,7 @@ namespace InfraTown.UI
 
         private void HandleGasChanged(int used, int available)
         {
-            gasText.text = $"{used:N0} / {available:N0}";
+            gasText.text = $"{used:N0} / {available:N0} KG";
             gasText.color = used > available ? shortagePowerColor : normalPowerColor;
         }
     }

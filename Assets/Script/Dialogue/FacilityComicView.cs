@@ -11,6 +11,7 @@ namespace InfraTown.EventSystem
     {
         [SerializeField] private Font font;
         [SerializeField] private bool showPreviewButton;
+        [SerializeField] private Vector2 previewButtonPosition = new Vector2(-130, -118);
         private CutsceneManager player;
         private RectTransform screen, page, menu, launcher;
         private Text progress;
@@ -56,7 +57,7 @@ namespace InfraTown.EventSystem
 
         private void BuildPreview(RectTransform root)
         {
-            launcher = Key(root, Vector2.one, -130, -118, 212, "컷신 테스트", Green,
+            launcher = Key(root, Vector2.one, previewButtonPosition.x, previewButtonPosition.y, 212, "컷신 테스트", Green,
                 () => menu.gameObject.SetActive(true)).GetComponent<RectTransform>();
             menu = Box(root, "Preview menu");
             Clickable(menu, new Color(0, 0, 0, .62f), () => menu.gameObject.SetActive(false));
@@ -85,6 +86,8 @@ namespace InfraTown.EventSystem
         }
 
         private bool CanPreview => !player.IsPlaying && !player.IsHeldByMenu &&
+            TutorialDialogues.Instance?.IsActive != true &&
+            !InfraTown.UI.ConstructionHelpWindow.IsOpen && !InfraTown.UI.GamePauseMenu.IsTownModalOpen &&
             (DialogueEventManager.Instance == null || !DialogueEventManager.Instance.IsBusy);
 
         private void Preview(CutsceneData comic)

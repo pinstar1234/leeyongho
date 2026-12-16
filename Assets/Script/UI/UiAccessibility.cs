@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace InfraTown.UI
@@ -269,6 +270,162 @@ namespace InfraTown.UI
                     for (int i = 0; i < mesh.vertexCount; i++)
                         mesh.colors32[i] = new Color32(255, 255, 255, mesh.colors32[i].a);
                 }
+            }
+        }
+    }
+
+    // Keep the saved value for Dark. The former Gray value falls back to White.
+    internal enum UiColorMode { White = 0, Dark = 2 }
+
+    internal sealed class UiColorTheme : IDisposable
+    {
+        private const string PreferenceKey = "InfraTown.UiColorMode";
+        internal static event Action Changed;
+
+        private readonly List<Graphic> graphics = new List<Graphic>();
+        private readonly List<Graphic> destroyed = new List<Graphic>();
+        private readonly Dictionary<Graphic, GraphicColor> colors = new Dictionary<Graphic, GraphicColor>();
+        private readonly Scene scene;
+        private float nextRefresh;
+
+        internal static UiColorMode Mode => PlayerPrefs.GetInt(PreferenceKey) == (int)UiColorMode.Dark
+            ? UiColorMode.Dark
+            : UiColorMode.White;
+
+        internal static Color ReadableInk(Color original) => Mode == UiColorMode.Dark ? LightenInk(original) : original;
+
+        internal static void SetMode(UiColorMode mode)
+        {
+            PlayerPrefs.SetInt(PreferenceKey, (int)mode);
+            PlayerPrefs.Save();
+            Changed?.Invoke();
+        }
+
+        internal UiColorTheme(Scene scene)
+        {
+            this.scene = scene;
+            Changed += ScheduleRefresh;
+            ScheduleRefresh();
+        }
+
+        public void Dispose()
+        {
+            Changed -= ScheduleRefresh;
+            RestoreColors();
+        }
+
+        private void ScheduleRefresh() => nextRefresh = 0f;
+
+        internal void Refresh()
+        {
+            if (Time.unscaledTime < nextRefresh) return;
+
+            if (Mode == UiColorMode.White)
+            {
+                RestoreColors();
+                nextRefresh = float.PositiveInfinity;
+                return;
+            }
+
+            // Catalog items, save slots and other popups can be created after the scene loads.
+            nextRefresh = Time.unscaledTime + .15f;
+            foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (!canvas.isRootCanvas || canvas.gameObject.scene != scene) continue;
+                canvas.GetComponentsInChildren(true, graphics);
+                foreach (var graphic in graphics)
+                    if (graphic != null) ApplyDarkColor(graphic);
+            }
+            foreach (var entry in colors)
+                if (entry.Key == null) destroyed.Add(entry.Key);
+            foreach (var graphic in destroyed) colors.Remove(graphic);
+            destroyed.Clear();
+        }
+
+        private void ApplyDarkColor(Graphic graphic)
+        {
+            Color current = graphic.color;
+            bool tracked = colors.TryGetValue(graphic, out var previous);
+            Color original = tracked && current == previous.Applied ? previous.Original : current;
+            Color themed = original;
+
+            if (graphic is TextMeshProUGUI)
+            {
+                themed = LightenInk(original);
+            }
+            else if (graphic is Image image)
+            {
+                themed = DarkenImage(image, original);
+            }
+
+            if (current != themed) graphic.color = themed;
+            if (themed != original) colors[graphic] = new GraphicColor(original, themed);
+            else if (tracked) colors.Remove(graphic);
+        }
+
+        private void RestoreColors()
+        {
+            foreach (var entry in colors)
+                if (entry.Key != null && entry.Key.color == entry.Value.Applied)
+                    entry.Key.color = entry.Value.Original;
+            colors.Clear();
+        }
+
+        private static Color DarkenImage(Image image, Color original)
+        {
+            string spriteName = image.sprite != null ? image.sprite.name : "";
+
+            // Tint interface chrome while preserving the original sprite shape, outlines and alpha.
+            if (image.TryGetComponent<TMP_InputField>(out _))
+                return Tint(original, new Color32(53, 63, 73, 255));
+            if (image.name == "Keyboard Focus") return LightenInk(original);
+
+            switch (spriteName)
+            {
+                case "Panel":
+                case "Card":
+                    return Tint(original, new Color32(53, 63, 73, 255));
+                case "ArrowDown":
+                case "Button":
+                case "Tab":
+                case "Pause":
+                case "Play":
+                    return Tint(original, new Color32(95, 108, 124, 255));
+                case "SelectedButton":
+                case "SelectedTab":
+                    return Tint(original, new Color32(105, 129, 151, 255));
+                case "wallet":
+                case "zap":
+                case "flame":
+                case "users":
+                case "smile":
+                case "calendar-days":
+                    return LightenInk(original);
+                default:
+                    return original;
+            }
+        }
+
+        private static Color LightenInk(Color original)
+        {
+            float luminance = 0.213f * original.r + 0.715f * original.g + 0.072f * original.b;
+            if (luminance >= .68f) return original;
+            Color readable = Color.Lerp(original, Color.white, .78f);
+            readable.a = original.a;
+            return readable;
+        }
+
+        private static Color Tint(Color source, Color multiplier) => source * multiplier;
+
+        private readonly struct GraphicColor
+        {
+            public readonly Color Original;
+            public readonly Color Applied;
+
+            public GraphicColor(Color original, Color applied)
+            {
+                Original = original;
+                Applied = applied;
             }
         }
     }
